@@ -1,6 +1,5 @@
-# Entorno virtual
-.venv/
-venv/
+# Dev
+./recon
 
 # Python
 __pycache__/
