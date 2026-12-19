@@ -16,7 +16,6 @@ def get_drive() -> Resource:
     return build("drive", "v3", credentials=credentials)
 
 
-# MimeType nativo de Google -> (mimeType de exportación, extensión)
 NATIVE_EXPORTS: dict[str, tuple[str, str]] = {
     "application/vnd.google-apps.document": (
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -40,7 +39,6 @@ def download_file(drive, file_id: str, mime_type: str, path: Path) -> Path:
     if mime_type == "application/vnd.google-apps.folder":
         raise ValueError(f"No se puede descargar una carpeta: {file_id}")
 
-    # Los atajos apuntan a otro archivo: resolvemos su destino y recursamos.
     if mime_type == "application/vnd.google-apps.shortcut":
         details = (
             drive.files()

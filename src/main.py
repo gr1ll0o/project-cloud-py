@@ -1,11 +1,9 @@
 import json
 import sys
+import recon
 from datetime import datetime, timezone
 from pathlib import Path
-
-import recon
 from drive import download_file, get_drive
-
 
 def main():
     drive = get_drive()
@@ -37,40 +35,32 @@ def main():
 
             new["drivePath"] = new["path"]
             new["path"] = str(version_path.relative_to(files_dir))
-            new["trackedAt"] = datetime.now(timezone.utc).isoformat(
-                timespec="milliseconds"
-            ).replace("+00:00", "Z")
+            new["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
-            with open(history, "w", encoding="utf-8") as f:
-                json.dump({"0": new}, f, indent=4, ensure_ascii=False)
+            with open(history, "w", encoding="utf-8") as f: json.dump({"0": new}, f, indent=4, ensure_ascii=False)
 
             continue
 
-        with open(history, "r", encoding="utf-8") as f:
-            actual = json.load(f)
+        with open(history, "r", encoding="utf-8") as f: actual = json.load(f);
 
-        fresh = str(max(int(k) for k in actual))
-        last = actual[fresh]
-        changes = []
+        fresh = str(max(int(k) for k in actual));
+        last = actual[fresh];
+        changes = [];
 
-        if last["name"] != new["name"]:
-            changes.append(f"renamed ({last['name']} -> {new['name']})")
-        if last.get("size") != new.get("size"):
-            changes.append(f"size changed ({last.get('size')} -> {new.get('size')})")
-        if last["modifiedTime"] != new["modifiedTime"]:
-            changes.append("modified")
-        if last["parents"] != new["parents"]:
-            changes.append("moved")
+        if last["name"] != new["name"]: changes.append(f"renamed ({last['name']} -> {new['name']})");
+        if last.get("size") != new.get("size"): changes.append(f"size changed ({last.get('size')} -> {new.get('size')})");
+        if last["modifiedTime"] != new["modifiedTime"]: changes.append("modified");
+        if last["parents"] != new["parents"]: changes.append("moved");
+        if last.get("del", False): changes.append("restored");
 
         if not changes:
             print(f"(I) ({new['name']}) Tracked & Up-to-date")
             continue
 
         print(f"(!) ({new['name']}) Changes detected:")
-        for change in changes:
-            print(f"    - {change}")
+        for change in changes: print(f"    - {change}")
 
-        next_version = str(int(fresh) + 1)
+        next_version = str(int(fresh) + 1);
 
         version_path = download_file(
             drive,
@@ -81,19 +71,34 @@ def main():
 
         new["drivePath"] = new["path"]
         new["path"] = str(version_path.relative_to(files_dir))
-        new["trackedAt"] = datetime.now(timezone.utc).isoformat(
-            timespec="milliseconds"
-        ).replace("+00:00", "Z")
+        new["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
         actual[next_version] = new
-
-        with open(history, "w", encoding="utf-8") as f:
-            json.dump(actual, f, indent=4, ensure_ascii=False)
+        with open(history, "w", encoding="utf-8") as f: json.dump(actual, f, indent=4, ensure_ascii=False)
 
         print(f"(I) New version registered ({next_version})")
 
-    return 0
+    current_ids = {item["id"] for item in result["files"]}
 
+    for history in history_dir.glob("*.json"): 
+        file_id = history.stem
+        if file_id in current_ids: continue
+
+        with open(history, "r", encoding="utf-8") as f: actual = json.load(f);
+        fresh = str(max(int(k) for k in actual));
+        last = actual[fresh];
+
+        if last.get("del", False): continue;
+
+        deleted = {**last, "del": True};
+        deleted["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z");
+        actual[str(int(fresh) + 1)] = deleted;
+
+        with open(history, "w", encoding="utf-8") as f: json.dump(actual, f, indent=4, ensure_ascii=False);
+
+        print(f"(!) Deletion detected: {last['name']}");
+
+    return 0
 
 if __name__ == "__main__":
     raise SystemExit(main())

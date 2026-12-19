@@ -15,8 +15,6 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
 
-# OAuthlib rechaza redirect_uri con http:// salvo que se habilite explícitamente.
-# El servidor local de Google usa http://127.0.0.1, así que es seguro hacerlo.
 os.environ.setdefault("OAUTHLIB_INSECURE_TRANSPORT", "1")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -41,7 +39,6 @@ if not KEY_PATH.exists(): raise FileNotFoundError(f"No se encontró: {KEY_PATH}"
 
 with KEY_PATH.open(encoding="utf-8") as key_file: _client_config = json.load(key_file)
 
-# Google entrega el bloque "installed" para clientes de escritorio.
 KEYS: dict[str, Any] = _client_config.get("installed") or _client_config
 
 def _credentials_from_token_info(info: dict[str, Any]) -> Credentials:
@@ -108,7 +105,7 @@ class _AuthHTTPServer(ThreadingHTTPServer):
 class _AuthRequestHandler(BaseHTTPRequestHandler):
     server: _AuthHTTPServer
 
-    def do_GET(self) -> None:  # noqa: N802 (nombre impuesto por BaseHTTPRequestHandler)
+    def do_GET(self) -> None:
         parsed = urlparse(self.path)
 
         if parsed.path != "/":
@@ -131,7 +128,7 @@ class _AuthRequestHandler(BaseHTTPRequestHandler):
 
         try:
             self.server.flow.fetch_token(code=code)
-        except Exception as exc:  # noqa: BLE001 (se propaga al hilo principal)
+        except Exception as exc:
             self._respond(500, "Auth error.")
             self.server.result["error"] = exc
         else:
@@ -157,7 +154,7 @@ class _AuthRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
-    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+    def log_message(self, format: str, *args: Any) -> None:
         """Silencia el log por defecto de ``http.server``."""
 
 
@@ -219,7 +216,6 @@ def start_google_authentication() -> Credentials:
 def get_authenticated_client() -> Credentials:
     """Recupera la sesión existente o inicia una nueva."""
 
-    # 1. Intentamos reutilizar los tokens guardados.
     if TOKEN_PATH.exists():
         try:
             info = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
@@ -234,23 +230,19 @@ def get_authenticated_client() -> Credentials:
 
             print("Recovered session.")
             return credentials
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             print("The tokens could not be reused. An attempt will be made to authenticate again.", exc)
 
-    # 2. Iniciamos el flujo de autenticación.
     credentials = start_google_authentication()
 
-    # 3. Conservamos el refresh token anterior si no llega uno nuevo.
     if TOKEN_PATH.exists():
         try:
             previous = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
             if not credentials.refresh_token:
                 credentials.refresh_token = previous.get("refresh_token")
         except (OSError, json.JSONDecodeError):
-            # Si los tokens anteriores son ilegibles, usamos los nuevos.
             pass
 
-    # 4. Guardamos los tokens.
     _save_tokens(credentials)
 
     print("Tokens saved.")

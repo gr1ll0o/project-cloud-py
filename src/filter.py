@@ -1,14 +1,49 @@
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 import json
 import recon
 
 HISTORY_DIR = Path(recon.RECON_DIRS[2]);
 TEST = "2026-12-19T20:03:49.041Z";
+LOCAL_TZ = ZoneInfo("America/Argentina/Buenos_Aires");
 
-def normalize_raw(value): return value.strip().replace(" ", "T").removesuffix("Z");
-def raw_matches(stored, query): return normalize_raw(stored).startswith(normalize_raw(query));
-def parse_day(value: str): return datetime.fromisoformat(value.replace("Z", "+00:00")).date();
+def from_iso(value: str):
+    try:
+        return datetime.fromisoformat(value.strip().replace(" ", "T").replace("Z", "+00:00"));
+    except ValueError:
+        raise ValueError(f"Fecha inválida: '{value}'. Usá YYYY-MM-DD o YYYY-MM-DDTHH:MM") from None;
+
+def parse_time(value: str):
+    dt = from_iso(value);
+    if dt.tzinfo is None: dt = dt.replace(tzinfo=LOCAL_TZ);
+    return dt.astimezone(timezone.utc);
+
+def parse_day(value: str):
+    dt = from_iso(value);
+    if dt.tzinfo is None: return dt.date();
+    return dt.astimezone(LOCAL_TZ).date();
+
+def to_local(value: str): return parse_time(value).astimezone(LOCAL_TZ).isoformat(timespec="milliseconds");
+
+def count_tree(node):
+    total = len(node["files"]);
+    for child in node["folders"].values(): total += count_tree(child);
+    return total;
+
+def render_tree(node, depth=0):
+    lines = [];
+    prefix = "  L " * depth;
+
+    if depth == 0: lines.append(f"[SNAPSHOT: {d}]");
+    for folder, child in node["folders"].items():
+        lines.append(f"{prefix} {folder}");
+        lines.extend(render_tree(child, depth + 1));
+    for file in node["files"]:
+        lines.append(f"{prefix} {file['name']}");
+    if depth == 0: lines.append(f"[{count_tree(node)} resultados]")
+
+    return lines
 
 def build_version(results):
     tree = {"files": [], "folders": {}}
@@ -25,35 +60,51 @@ def build_version(results):
             "id": result["id"],
             "version": result["version"],
             "path": result["path"],
-            "modifiedTime": result["modifiedTime"],
+            "modifiedTime": to_local(result["modifiedTime"]),
         })
 
-    ## PREVISUALIZACIÓN
-    ## with open("resultado.json", "w", encoding="utf-8") as f: json.dump(tree, f, indent=4, ensure_ascii=False)
+    Path("RESPONSE.txt").write_text("\n".join(render_tree(tree)) + "\n", encoding="utf-8")
 
     return tree
 
-def filterResults(date, query="raw", use_tracked_at=False):
+def event_time(version_data, key):
+    stamp = version_data.get("trackedAt") if version_data.get("del", False) else version_data.get(key);
+    if not stamp: stamp = version_data.get("trackedAt") or version_data.get("modifiedTime");
+    return parse_time(stamp);
+
+def filterResults(date, query="date", use_tracked_at=True):
     key = "trackedAt" if use_tracked_at else "modifiedTime";
+
     if query == "date": target_day = parse_day(date);
-    elif query == "month":
-        target_year = datetime.now(timezone.utc).year;
-        target_month = int(date);
-    elif query != "raw": raise ValueError(f"Modo inválido: {query}");
+    elif query == "datetime": target_time = parse_time(date);
+    else: raise ValueError(f"Modo inválido: {query}");
 
     results = [];
     for file in HISTORY_DIR.glob("*.json"):
         with (open(file, "r", encoding="utf-8") as f): data = json.load(f);
 
-        for version, version_data in data.items():
-            value = version_data.get(key)
-            day = parse_day(value)
-            entry = {"version": version, **version_data}
+        chosen_version = None;
+        chosen_data = None;
 
-            if query == "raw" and raw_matches(value, date): results.append(entry)
-            elif query == "date" and day == target_day: results.append(entry)
-            elif query == "month" and (day.year, day.month) == (target_year, target_month): results.append(entry)
-    
+        for version in sorted(data, key=int):
+            version_data = data[version];
+            stamp = event_time(version_data, key);
+            if query == "date": in_range = stamp.astimezone(LOCAL_TZ).date() <= target_day;
+            else: in_range = stamp <= target_time;
+
+            if in_range:
+                chosen_version = version;
+                chosen_data = version_data;
+
+        if chosen_data is None: continue;
+        if chosen_data.get("del", False): continue;
+
+        results.append({"version": chosen_version, **chosen_data});
+
     return build_version(results);
 
-print(filterResults(TEST, "date", False));
+d = str(input("Date?> "));
+q = str(input("Query (date/datetime)?> "));
+
+try: print(filterResults(d, q, True)); 
+except ValueError as exc: print(f"(!) {exc}");

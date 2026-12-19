@@ -58,7 +58,7 @@ def scan(drive: Any, page_size: int = 1000) -> dict[str, list[dict[str, Any]]]:
                     if current_dir["path"]
                     else item["name"]
                 )
-                entry = {**item, "path": item_path}
+                entry = {**item, "path": item_path, "del": False}
 
                 if item.get("mimeType") == "application/vnd.google-apps.folder":
                     dirs.append(entry)
