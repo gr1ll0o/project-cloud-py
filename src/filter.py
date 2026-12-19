@@ -28,8 +28,8 @@ def build_version(results):
             "modifiedTime": result["modifiedTime"],
         })
 
-    with open("resultado.json", "w", encoding="utf-8") as f:
-        json.dump(tree, f, indent=4, ensure_ascii=False)
+    ## PREVISUALIZACIÓN
+    ## with open("resultado.json", "w", encoding="utf-8") as f: json.dump(tree, f, indent=4, ensure_ascii=False)
 
     return tree
 

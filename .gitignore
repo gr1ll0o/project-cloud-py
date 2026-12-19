@@ -17,3 +17,4 @@ token.json
 # Varios
 *.log
 .DS_Store
+*.json
