@@ -6,7 +6,6 @@ from typing import Any
 
 RECON_HOME_PATH = Path("/home/grill0/Projects/project-cloud-py/recon")
 RECON_DIRS = [RECON_HOME_PATH, RECON_HOME_PATH / "files", RECON_HOME_PATH / "history",]
-FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
 
 def setup() -> bool:
     """Crea el árbol de directorios local de Recon."""
@@ -61,7 +60,7 @@ def scan(drive: Any, page_size: int = 1000) -> dict[str, list[dict[str, Any]]]:
                 )
                 entry = {**item, "path": item_path}
 
-                if item.get("mimeType") == FOLDER_MIME_TYPE:
+                if item.get("mimeType") == "application/vnd.google-apps.folder":
                     dirs.append(entry)
                     pending_dirs.append(
                         {

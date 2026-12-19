@@ -1,5 +1,6 @@
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import recon
@@ -36,6 +37,9 @@ def main():
 
             new["drivePath"] = new["path"]
             new["path"] = str(version_path.relative_to(files_dir))
+            new["trackedAt"] = datetime.now(timezone.utc).isoformat(
+                timespec="milliseconds"
+            ).replace("+00:00", "Z")
 
             with open(history, "w", encoding="utf-8") as f:
                 json.dump({"0": new}, f, indent=4, ensure_ascii=False)
@@ -77,6 +81,9 @@ def main():
 
         new["drivePath"] = new["path"]
         new["path"] = str(version_path.relative_to(files_dir))
+        new["trackedAt"] = datetime.now(timezone.utc).isoformat(
+            timespec="milliseconds"
+        ).replace("+00:00", "Z")
 
         actual[next_version] = new
 
