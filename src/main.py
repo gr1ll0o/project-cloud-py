@@ -1,12 +1,10 @@
-import sys
-import recon
-from drive import get_drive
-from pathlib import Path
 import json
+import sys
+from pathlib import Path
 
-"""
-    mimeType, parents, size, id, name, modifiedTime, path
-"""
+import recon
+from drive import download_file, get_drive
+
 
 def main():
     drive = get_drive()
@@ -18,43 +16,77 @@ def main():
     print("(I) Recon started.")
     result = recon.scan(drive)
 
+    files_dir = recon.RECON_DIRS[1]
+    history_dir = recon.RECON_DIRS[2]
+
     for new in result["files"]:
-        history = Path(f'./recon/history/{new["id"]}.json')
+        history = history_dir / f'{new["id"]}.json'
+        version_dir = files_dir / new["id"]
+        version_dir.mkdir(parents=True, exist_ok=True)
 
-        if (not history.is_file()):
+        if not history.is_file():
             print(f"(!) Tracking new file: {new['name']}")
-            with open(history, 'w', encoding='utf-8') as f:
+
+            version_path = download_file(
+                drive,
+                new["id"],
+                new["mimeType"],
+                version_dir / f"v0000{Path(new['name']).suffix}",
+            )
+
+            new["drivePath"] = new["path"]
+            new["path"] = str(version_path.relative_to(files_dir))
+
+            with open(history, "w", encoding="utf-8") as f:
                 json.dump({"0": new}, f, indent=4, ensure_ascii=False)
-        else:
-            with open(history, 'r', encoding='utf-8') as f:
-                actual = json.load(f) # Actual state
 
-            changes = [];
-            fresh = str(len(actual) - 1);
-            if actual[fresh]["name"] != new["name"]:
-                changes.append(f"renamed ({actual[fresh]['name']} -> {new['name']})");
-            if actual[fresh]["size"] != new["size"]:
-                changes.append(f"size changed ({actual[fresh]['size']} -> {new['size']})");
-            if actual[fresh]["modifiedTime"] != new["modifiedTime"]: 
-                changes.append("modified");
-            if actual[fresh]["parents"] != new["parents"]:
-                changes.append("moved");
+            continue
 
-            if changes:
-                print(f"(!) ({new['name']}) Changes detected:");
-                for change in changes: print(f"    - {change}");
+        with open(history, "r", encoding="utf-8") as f:
+            actual = json.load(f)
 
-                next_version = str(int(fresh) + 1)
-                actual[next_version] = new
+        fresh = str(max(int(k) for k in actual))
+        last = actual[fresh]
+        changes = []
 
-                with open(history, 'w', encoding='utf-8') as f:
-                    json.dump(actual, f, indent=4, ensure_ascii=False)
+        if last["name"] != new["name"]:
+            changes.append(f"renamed ({last['name']} -> {new['name']})")
+        if last.get("size") != new.get("size"):
+            changes.append(f"size changed ({last.get('size')} -> {new.get('size')})")
+        if last["modifiedTime"] != new["modifiedTime"]:
+            changes.append("modified")
+        if last["parents"] != new["parents"]:
+            changes.append("moved")
 
-                print(f"(I) New version registered ({next_version})")
-            else:
-                print(f"(I) ({new['name']}) Tracked & Up-to-date");
+        if not changes:
+            print(f"(I) ({new['name']}) Tracked & Up-to-date")
+            continue
+
+        print(f"(!) ({new['name']}) Changes detected:")
+        for change in changes:
+            print(f"    - {change}")
+
+        next_version = str(int(fresh) + 1)
+
+        version_path = download_file(
+            drive,
+            new["id"],
+            new["mimeType"],
+            version_dir / f"v{int(next_version):04d}{Path(new['name']).suffix}",
+        )
+
+        new["drivePath"] = new["path"]
+        new["path"] = str(version_path.relative_to(files_dir))
+
+        actual[next_version] = new
+
+        with open(history, "w", encoding="utf-8") as f:
+            json.dump(actual, f, indent=4, ensure_ascii=False)
+
+        print(f"(I) New version registered ({next_version})")
 
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
