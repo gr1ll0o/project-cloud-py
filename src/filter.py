@@ -3,10 +3,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import json
 import recon
+from config import LOCAL_TZ
 
 HISTORY_DIR = Path(recon.RECON_DIRS[2]);
 TEST = "2026-12-19T20:03:49.041Z";
-LOCAL_TZ = ZoneInfo("America/Argentina/Buenos_Aires");
 
 def from_iso(value: str):
     try:
@@ -32,6 +32,7 @@ def count_tree(node):
     return total;
 
 def render_tree(node, depth=0):
+    global d
     lines = [];
     prefix = "  L " * depth;
 
@@ -63,7 +64,9 @@ def build_version(results):
             "modifiedTime": to_local(result["modifiedTime"]),
         })
 
-    Path("RESPONSE.txt").write_text("\n".join(render_tree(tree)) + "\n", encoding="utf-8")
+    lines = render_tree(tree);
+    Path("RESPONSE.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines));
 
     return tree
 
@@ -103,8 +106,14 @@ def filterResults(date, query="date", use_tracked_at=True):
 
     return build_version(results);
 
-d = str(input("Date?> "));
-q = str(input("Query (date/datetime)?> "));
+def main():
+    d = input("Date?> ")
+    q = input("Query (date/datetime)?> ")
 
-try: print(filterResults(d, q, True)); 
-except ValueError as exc: print(f"(!) {exc}");
+    try:
+        filterResults(d, q, True)
+    except ValueError as exc:
+        print(f"(!) {exc}")
+
+if __name__ == "__main__":
+    main()

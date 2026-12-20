@@ -3,8 +3,8 @@
 from collections import deque
 from pathlib import Path
 from typing import Any
+from config import RECON_HOME_PATH
 
-RECON_HOME_PATH = Path("/home/grill0/Projects/project-cloud-py/recon")
 RECON_DIRS = [RECON_HOME_PATH, RECON_HOME_PATH / "files", RECON_HOME_PATH / "history",]
 
 def setup() -> bool:

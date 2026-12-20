@@ -3,47 +3,28 @@
 
 from __future__ import annotations
 import json
-import os
 import threading
 import webbrowser
+import os
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
+from config import CREDENTIALS_PATH, TOKEN_PATH, SCOPES, BASE_DIR
 
 os.environ.setdefault("OAUTHLIB_INSECURE_TRANSPORT", "1")
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+if not CREDENTIALS_PATH.is_file():
+    raise FileNotFoundError(f"No se encontró el archivo de credenciales: {CREDENTIALS_PATH}")
 
-SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
-
-
-def _resolve_data_file(name: str) -> Path:
-    """Busca ``name`` en el directorio actual y, si no existe, en la raíz.
-    """
-
-    cwd_path = Path.cwd() / name
-    if cwd_path.exists():
-        return cwd_path
-    return BASE_DIR / name
-
-
-KEY_PATH = _resolve_data_file("credentials.json")
-TOKEN_PATH = _resolve_data_file("token.json")
-
-if not KEY_PATH.exists(): raise FileNotFoundError(f"No se encontró: {KEY_PATH}")
-
-with KEY_PATH.open(encoding="utf-8") as key_file: _client_config = json.load(key_file)
-
+with CREDENTIALS_PATH.open(encoding="utf-8") as key_file: _client_config = json.load(key_file)
 KEYS: dict[str, Any] = _client_config.get("installed") or _client_config
 
 def _credentials_from_token_info(info: dict[str, Any]) -> Credentials:
-    """Crea credenciales a partir de un ``token.json``.
-    """
+    """Crea credenciales a partir de un ``token.json``."""
 
     if "token" in info and "access_token" not in info: return Credentials.from_authorized_user_info(info, SCOPES)
 
@@ -92,15 +73,12 @@ def _save_tokens(credentials: Credentials) -> None:
     TOKEN_PATH.write_text(json.dumps(_token_info_from_credentials(credentials), indent=2), encoding="utf-8",)
     TOKEN_PATH.chmod(0o600)
 
-
 class _AuthHTTPServer(ThreadingHTTPServer):
     """Servidor local que espera la redirección de Google."""
-
     daemon_threads = True
     flow: Flow
     result: dict[str, Any]
     done: threading.Event
-
 
 class _AuthRequestHandler(BaseHTTPRequestHandler):
     server: _AuthHTTPServer
@@ -157,10 +135,8 @@ class _AuthRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         """Silencia el log por defecto de ``http.server``."""
 
-
 def start_google_authentication() -> Credentials:
     """Inicia el flujo OAuth y devuelve las credenciales obtenidas."""
-
     server = _AuthHTTPServer(("127.0.0.1", 0), _AuthRequestHandler)
     server_thread: threading.Thread | None = None
 
@@ -193,8 +169,7 @@ def start_google_authentication() -> Credentials:
             print("(I) Abrí esta URL en tu navegador:")
             print(auth_url)
 
-        while not server.done.wait(0.5):
-            pass
+        while not server.done.wait(0.5): pass
 
         error = server.result.get("error")
         if error is not None:

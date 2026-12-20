@@ -1,9 +1,24 @@
+
 import json
 import sys
 import recon
 from datetime import datetime, timezone
 from pathlib import Path
 from drive import download_file, get_drive
+import os
+
+def save_history(path: Path, history: dict) -> None:
+    temp_path = path.with_suffix(".tmp")
+
+    try:
+        with temp_path.open("w", encoding="utf-8") as file:
+            json.dump(history, file, indent=4, ensure_ascii=False)
+            file.flush()
+            os.fsync(file.fileno())
+
+        os.replace(temp_path, path)
+    finally:
+        if temp_path.exists(): temp_path.unlink()
 
 def main():
     drive = get_drive()
@@ -13,8 +28,8 @@ def main():
         return 1
 
     print("(I) Recon started.")
+    
     result = recon.scan(drive)
-
     files_dir = recon.RECON_DIRS[1]
     history_dir = recon.RECON_DIRS[2]
 
@@ -37,11 +52,11 @@ def main():
             new["path"] = str(version_path.relative_to(files_dir))
             new["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
-            with open(history, "w", encoding="utf-8") as f: json.dump({"0": new}, f, indent=4, ensure_ascii=False)
+            save_history(history, {"0": new})
 
             continue
 
-        with open(history, "r", encoding="utf-8") as f: actual = json.load(f);
+        with open(history, "r", encoding="utf-8") as f: actual = json.load(f)
 
         fresh = str(max(int(k) for k in actual));
         last = actual[fresh];
@@ -61,7 +76,6 @@ def main():
         for change in changes: print(f"    - {change}")
 
         next_version = str(int(fresh) + 1);
-
         version_path = download_file(
             drive,
             new["id"],
@@ -74,7 +88,7 @@ def main():
         new["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
         actual[next_version] = new
-        with open(history, "w", encoding="utf-8") as f: json.dump(actual, f, indent=4, ensure_ascii=False)
+        save_history(history, actual)
 
         print(f"(I) New version registered ({next_version})")
 
@@ -94,7 +108,7 @@ def main():
         deleted["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z");
         actual[str(int(fresh) + 1)] = deleted;
 
-        with open(history, "w", encoding="utf-8") as f: json.dump(actual, f, indent=4, ensure_ascii=False);
+        save_history(history, actual)
 
         print(f"(!) Deletion detected: {last['name']}");
 
