@@ -7,6 +7,8 @@ from pathlib import Path
 from drive import download_file, get_drive
 import os
 import shutil
+from colorama import *
+
 
 def save_history(path: Path, history: dict) -> None:
     temp_path = path.with_suffix(".tmp")
@@ -72,7 +74,7 @@ def main():
     drive = get_drive()
 
     if not recon.setup():
-        print("\n(!) Cannot setup recon system", file=sys.stderr)
+        print("\n" + Fore.RED + "(!) Cannot setup recon system" + Fore.WHITE, file=sys.stderr)
         return 1
 
     print("(I) Recon started.")
@@ -80,12 +82,13 @@ def main():
     result = recon.scan(drive)
     files_dir = recon.RECON_DIRS[1]
     history_dir = recon.RECON_DIRS[2]
-    temp_dir = files_dir / "temp"
+    temp_dir = files_dir / ".temp"
     tx = ReconTransaction(temp_dir)
     current = "recon"
 
     try:
         tx.ensure_dir(temp_dir)
+        temp_dir.chmod(0o700)
 
         for new in result["files"]:
             current = f"'{new['name']}' ({new['id']})"
@@ -179,8 +182,11 @@ def main():
             save_history(history, actual)
 
             print(f"(!) Deletion detected: {last['name']}");
+
+        # Succesfully
+        if os.path.isdir(temp_dir): shutil.rmtree(temp_dir);
     except BaseException as exc:
-        print(f"\n(!) Failure while processing {current}: {exc}", file=sys.stderr)
+        print(f"\n" + Fore.RED + "(!) Failure while processing {current}: {exc}" + Fore.WHITE, file=sys.stderr)
         try:
             tx.rollback()
         except Exception as rollback_exc:
@@ -190,10 +196,8 @@ def main():
         if isinstance(exc, Exception): return 1
         raise
 
-    if os.path.isdir(temp_dir): shutil.rmtree(temp_dir)
-
     print("\n-------------------------------------------");
-    print("(I) Succesfull Update: nothing went wrong.");
+    print(Fore.GREEN + "(I) Succesfull Update: nothing went wrong." + Fore.WHITE);
     print("-------------------------------------------");
 
     return 0

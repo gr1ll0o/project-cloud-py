@@ -5,6 +5,7 @@ from googleapiclient.discovery import Resource, build
 from googleapiclient.http import MediaIoBaseDownload
 from auth import get_authenticated_client
 import os
+from colorama import *
 
 def get_drive() -> Resource:
     """Devuelve un cliente autenticado de Google Drive (API v3)."""
@@ -66,14 +67,14 @@ def download_file(drive, file_id: str, mime_type: str, path: Path, temp_dir, bef
 
         actual_size = temp_path.stat().st_size if temp_path.exists() else None
         if actual_size is None:
-            raise RuntimeError(f"(X) The download of {path.name} failed or resulted in an empty file.")
+            raise RuntimeError(f"(X) The download of {path.name} failed or resulted in an empty file."  + Fore.WHITE)
         if expected_size is not None and mime_type not in NATIVE_EXPORTS and actual_size != expected_size:
-            raise RuntimeError(f"(X) The download of {path.name} failed: expected {expected_size} bytes, got {actual_size}.")
+            raise RuntimeError(f"(X) The download of {path.name} failed: expected {expected_size} bytes, got {actual_size}."  + Fore.WHITE)
         
         path.parent.mkdir(parents=True, exist_ok=True)
         if before_replace is not None: before_replace(path)
         os.replace(temp_path, path)
-        print("(I) Download completed successfully.")
+        print(Fore.GREEN + "(I) Download completed successfully." + Fore.WHITE)
     except BaseException:
         if temp_path.exists(): temp_path.unlink()
         raise
