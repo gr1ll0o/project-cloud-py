@@ -3,7 +3,7 @@
 from collections import deque
 from pathlib import Path
 from typing import Any
-from config import RECON_HOME_PATH
+from config import RECON_HOME_PATH, PAGE_SIZE
 
 RECON_DIRS = [RECON_HOME_PATH, RECON_HOME_PATH / "files", RECON_HOME_PATH / "history",]
 
@@ -18,7 +18,7 @@ def setup() -> bool:
         return False
 
 
-def scan(drive: Any, page_size: int = 1000) -> dict[str, list[dict[str, Any]]]:
+def scan(drive: Any, page_size: int = PAGE_SIZE) -> dict[str, list[dict[str, Any]]]:
     """Recorre Drive desde la raíz y separa carpetas de archivos.
 
     Devuelve ``{"dirs": [...], "files": [...]}``. Cada elemento incluye los

@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from drive import download_file, get_drive
 import os
+import shutil
 
 def save_history(path: Path, history: dict) -> None:
     temp_path = path.with_suffix(".tmp")
@@ -20,97 +21,180 @@ def save_history(path: Path, history: dict) -> None:
     finally:
         if temp_path.exists(): temp_path.unlink()
 
+class ReconTransaction:
+    """Registra los cambios de una ejecución para poder revertirlos si falla."""
+
+    def __init__(self, temp_dir: Path):
+        self.temp_dir = temp_dir
+        self.backup_dir = temp_dir / ".rollback"
+        self._backups: list[tuple[Path, Path]] = []
+        self._touched: list[Path] = []
+        self._prepared: set[Path] = set()
+        self._created_dirs: list[Path] = []
+
+    def ensure_dir(self, path: Path) -> None:
+        missing: list[Path] = []
+        current = path
+        while not current.exists():
+            missing.append(current)
+            if current.parent == current: break
+            current = current.parent
+
+        for directory in reversed(missing):
+            directory.mkdir()
+            self._created_dirs.append(directory)
+
+    def prepare_file(self, path: Path) -> None:
+        path = Path(path)
+        if path in self._prepared: return
+
+        if path.exists():
+            self.backup_dir.mkdir(parents=True, exist_ok=True)
+            backup_path = self.backup_dir / f"{len(self._backups):06d}"
+            os.replace(path, backup_path)
+            self._backups.append((path, backup_path))
+
+        self._prepared.add(path)
+        self._touched.append(path)
+
+    def rollback(self) -> None:
+        for path in self._touched:
+            if path.is_file() or path.is_symlink(): path.unlink(missing_ok=True)
+        for original, backup in reversed(self._backups):
+            original.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(backup, original)
+
+        if self.backup_dir.exists(): shutil.rmtree(self.backup_dir, ignore_errors=True)
+
+        for directory in reversed(self._created_dirs): shutil.rmtree(directory, ignore_errors=True)
+
 def main():
     drive = get_drive()
 
     if not recon.setup():
-        print("(!) Cannot setup recon system", file=sys.stderr)
+        print("\n(!) Cannot setup recon system", file=sys.stderr)
         return 1
 
     print("(I) Recon started.")
-    
+
     result = recon.scan(drive)
     files_dir = recon.RECON_DIRS[1]
     history_dir = recon.RECON_DIRS[2]
+    temp_dir = files_dir / "temp"
+    tx = ReconTransaction(temp_dir)
+    current = "recon"
 
-    for new in result["files"]:
-        history = history_dir / f'{new["id"]}.json'
-        version_dir = files_dir / new["id"]
-        version_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        tx.ensure_dir(temp_dir)
 
-        if not history.is_file():
-            print(f"(!) Tracking new file: {new['name']}")
+        for new in result["files"]:
+            current = f"'{new['name']}' ({new['id']})"
+            history = history_dir / f'{new["id"]}.json'
+            version_dir = files_dir / new["id"]
+            tx.ensure_dir(version_dir)
 
+            if not history.is_file():
+                print(f"\n(!) Tracking new file: {new['name']} ({new['mimeType']})")
+                # print(version_dir / f"v0000{Path(new['name']).suffix}")
+
+                target_path = version_dir / f"v0000{Path(new['name']).suffix}"
+                tx.prepare_file(target_path)
+                version_path = download_file(
+                    drive,
+                    new["id"],
+                    new["mimeType"],
+                    target_path,
+                    temp_dir,
+                    tx.prepare_file,
+                )
+
+                new["drivePath"] = new["path"]
+                new["path"] = str(version_path.relative_to(files_dir))
+                new["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+                tx.prepare_file(history)
+                save_history(history, {"0": new})
+
+                continue
+
+            with open(history, "r", encoding="utf-8") as f: actual = json.load(f)
+
+            fresh = str(max(int(k) for k in actual));
+            last = actual[fresh];
+            changes = [];
+
+            if last["name"] != new["name"]: changes.append(f"renamed ({last['name']} -> {new['name']})");
+            if last.get("size") != new.get("size"): changes.append(f"size changed ({last.get('size')} -> {new.get('size')})");
+            if last["modifiedTime"] != new["modifiedTime"]: changes.append("modified");
+            if last["parents"] != new["parents"]: changes.append("moved");
+            if last.get("del", False): changes.append("restored");
+
+            if not changes:
+                print(f"(I) ({new['name']}) Tracked & Up-to-date")
+                continue
+
+            print(f"(!) ({new['name']}) Changes detected:")
+            for change in changes: print(f"    - {change}")
+
+            next_version = str(int(fresh) + 1);
+            target_path = version_dir / f"v{int(next_version):04d}{Path(new['name']).suffix}"
+            tx.prepare_file(target_path)
             version_path = download_file(
                 drive,
                 new["id"],
                 new["mimeType"],
-                version_dir / f"v0000{Path(new['name']).suffix}",
+                target_path,
+                temp_dir,
+                tx.prepare_file,
             )
 
             new["drivePath"] = new["path"]
             new["path"] = str(version_path.relative_to(files_dir))
             new["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
-            save_history(history, {"0": new})
+            actual[next_version] = new
+            tx.prepare_file(history)
+            save_history(history, actual)
 
-            continue
+            print(f"(I) New version registered ({next_version})")
 
-        with open(history, "r", encoding="utf-8") as f: actual = json.load(f)
+        current_ids = {item["id"] for item in result["files"]}
 
-        fresh = str(max(int(k) for k in actual));
-        last = actual[fresh];
-        changes = [];
+        for history in history_dir.glob("*.json"): 
+            current = f"history {history.name}"
+            file_id = history.stem
+            if file_id in current_ids: continue
 
-        if last["name"] != new["name"]: changes.append(f"renamed ({last['name']} -> {new['name']})");
-        if last.get("size") != new.get("size"): changes.append(f"size changed ({last.get('size')} -> {new.get('size')})");
-        if last["modifiedTime"] != new["modifiedTime"]: changes.append("modified");
-        if last["parents"] != new["parents"]: changes.append("moved");
-        if last.get("del", False): changes.append("restored");
+            with open(history, "r", encoding="utf-8") as f: actual = json.load(f);
+            fresh = str(max(int(k) for k in actual));
+            last = actual[fresh];
 
-        if not changes:
-            print(f"(I) ({new['name']}) Tracked & Up-to-date")
-            continue
+            if last.get("del", False): continue;
 
-        print(f"(!) ({new['name']}) Changes detected:")
-        for change in changes: print(f"    - {change}")
+            deleted = {**last, "del": True};
+            deleted["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z");
+            actual[str(int(fresh) + 1)] = deleted;
 
-        next_version = str(int(fresh) + 1);
-        version_path = download_file(
-            drive,
-            new["id"],
-            new["mimeType"],
-            version_dir / f"v{int(next_version):04d}{Path(new['name']).suffix}",
-        )
+            tx.prepare_file(history)
+            save_history(history, actual)
 
-        new["drivePath"] = new["path"]
-        new["path"] = str(version_path.relative_to(files_dir))
-        new["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            print(f"(!) Deletion detected: {last['name']}");
+    except BaseException as exc:
+        print(f"\n(!) Failure while processing {current}: {exc}", file=sys.stderr)
+        try:
+            tx.rollback()
+        except Exception as rollback_exc:
+            print(f"(!) Rollback failed: {rollback_exc}", file=sys.stderr)
+        else:
+            print("(I) Rollback complete: all changes reverted.", file=sys.stderr)
+        if isinstance(exc, Exception): return 1
+        raise
 
-        actual[next_version] = new
-        save_history(history, actual)
+    if os.path.isdir(temp_dir): shutil.rmtree(temp_dir)
 
-        print(f"(I) New version registered ({next_version})")
-
-    current_ids = {item["id"] for item in result["files"]}
-
-    for history in history_dir.glob("*.json"): 
-        file_id = history.stem
-        if file_id in current_ids: continue
-
-        with open(history, "r", encoding="utf-8") as f: actual = json.load(f);
-        fresh = str(max(int(k) for k in actual));
-        last = actual[fresh];
-
-        if last.get("del", False): continue;
-
-        deleted = {**last, "del": True};
-        deleted["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z");
-        actual[str(int(fresh) + 1)] = deleted;
-
-        save_history(history, actual)
-
-        print(f"(!) Deletion detected: {last['name']}");
+    print("\n-------------------------------------------");
+    print("(I) Succesfull Update: nothing went wrong.");
+    print("-------------------------------------------");
 
     return 0
 

@@ -1,90 +1,81 @@
 """Acceso a la API de Google Drive."""
 from __future__ import annotations
-
 from pathlib import Path
-
 from googleapiclient.discovery import Resource, build
 from googleapiclient.http import MediaIoBaseDownload
-
 from auth import get_authenticated_client
-
+import os
 
 def get_drive() -> Resource:
     """Devuelve un cliente autenticado de Google Drive (API v3)."""
-
     credentials = get_authenticated_client()
     return build("drive", "v3", credentials=credentials)
 
-
 NATIVE_EXPORTS: dict[str, tuple[str, str]] = {
-    "application/vnd.google-apps.document": (
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        ".docx",
-    ),
-    "application/vnd.google-apps.spreadsheet": (
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        ".xlsx",
-    ),
-    "application/vnd.google-apps.presentation": (
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        ".pptx",
-    ),
+    "application/vnd.google-apps.document": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx",),
+    "application/vnd.google-apps.spreadsheet": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx",),
+    "application/vnd.google-apps.presentation": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx",),
     "application/vnd.google-apps.drawing": ("image/png", ".png"),
 }
 
-
-def download_file(drive, file_id: str, mime_type: str, path: Path) -> Path:
+def download_file(drive, file_id: str, mime_type: str, path: Path, temp_dir, before_replace=None) -> Path:
     """Descarga un archivo de Drive según su ``mimeType`` y devuelve la ruta final."""
-
-    if mime_type == "application/vnd.google-apps.folder":
-        raise ValueError(f"No se puede descargar una carpeta: {file_id}")
-
+    if mime_type == "application/vnd.google-apps.folder": raise ValueError(f"(X) A folder cannot be downloaded: {file_id}")
     if mime_type == "application/vnd.google-apps.shortcut":
         details = (
             drive.files()
-            .get(
-                fileId=file_id,
-                fields="shortcutDetails(targetId, targetMimeType)",
-            )
+            .get(fileId=file_id, fields="shortcutDetails(targetId, targetMimeType)")
             .execute()
             .get("shortcutDetails", {})
         )
 
         target_id = details.get("targetId")
         target_mime = details.get("targetMimeType")
-        if not target_id or not target_mime:
-            raise ValueError(f"El atajo {file_id} no tiene un destino válido.")
+        if not target_id or not target_mime: raise ValueError(f"(X) The shortcut {file_id} does not have a valid destination.")
 
-        return download_file(drive, target_id, target_mime, path)
+        return download_file(drive, target_id, target_mime, path, temp_dir, before_replace)
 
     extension: str | None = None
 
     if mime_type in NATIVE_EXPORTS:
         export_mime_type, extension = NATIVE_EXPORTS[mime_type]
-        request = drive.files().export_media(
-            fileId=file_id,
-            mimeType=export_mime_type,
-        )
+        request = drive.files().export_media(fileId=file_id, mimeType=export_mime_type)
     elif mime_type.startswith("application/vnd.google-apps."):
-        raise ValueError(
-            f"Tipo nativo de Google no soportado para exportar: {mime_type}"
-        )
-    else:
-        request = drive.files().get_media(fileId=file_id)
+        raise ValueError(f"(X) Native Google type not supported for export: {mime_type}")
+    else: request = drive.files().get_media(fileId=file_id)
 
-    if extension:
-        path = path.with_suffix(extension)
+    if extension: path = path.with_suffix(extension)
 
-    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_dir(): raise ValueError(f"El destino es un directorio, no un archivo: {path}")
 
-    if path.is_dir():
-        raise ValueError(f"El destino es un directorio, no un archivo: {path}")
+    metadata = drive.files().get(fileId=file_id, fields="size").execute()
+    expected_size = int(metadata["size"]) if "size" in metadata else None
+    temp_path = Path(temp_dir) / f"{file_id}_{path.name}"
+    temp_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with open(path, "wb") as fh:
-        downloader = MediaIoBaseDownload(fh, request)
-        done = False
-        while not done:
-            status, done = downloader.next_chunk()
-            print(f"(I) Descargando {path.name}: {int(status.progress() * 100)}%")
+    try:
+        with temp_path.open("wb") as fh:
+            downloader = MediaIoBaseDownload(fh, request)
+            done = False
+            while not done:
+                status, done = downloader.next_chunk()
+                print(f"(I) ({status.resumable_progress}/{status.total_size}) Downloading {path.name}: {int(status.progress() * 100)}%")
+
+            fh.flush()
+            os.fsync(fh.fileno())
+
+        actual_size = temp_path.stat().st_size if temp_path.exists() else None
+        if actual_size is None:
+            raise RuntimeError(f"(X) The download of {path.name} failed or resulted in an empty file.")
+        if expected_size is not None and mime_type not in NATIVE_EXPORTS and actual_size != expected_size:
+            raise RuntimeError(f"(X) The download of {path.name} failed: expected {expected_size} bytes, got {actual_size}.")
+        
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if before_replace is not None: before_replace(path)
+        os.replace(temp_path, path)
+        print("(I) Download completed successfully.")
+    except BaseException:
+        if temp_path.exists(): temp_path.unlink()
+        raise
 
     return path
