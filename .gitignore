@@ -12,6 +12,7 @@ __pycache__/
 # Credenciales y secretos
 credentials.json
 token.json
+RESPONSE.txt
 .env
 
 # Varios
