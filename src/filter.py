@@ -1,60 +1,69 @@
 from datetime import datetime, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 import json
 import recon
 from config import LOCAL_TZ
 
-HISTORY_DIR = Path(recon.RECON_DIRS[2]);
-TEST = "2026-12-19T20:03:49.041Z";
+HISTORY_DIR = Path(recon.RECON_DIRS[2])
+TEST = "2026-12-19T20:03:49.041Z"
 
-def from_iso(value: str):
-    try:
-        return datetime.fromisoformat(value.strip().replace(" ", "T").replace("Z", "+00:00"));
-    except ValueError:
-        raise ValueError(f"Fecha inválida: '{value}'. Usá YYYY-MM-DD o YYYY-MM-DDTHH:MM") from None;
+def from_iso(value: str) -> datetime:
+    try: return datetime.fromisoformat(value.strip().replace(" ", "T").replace("Z", "+00:00"))
+    except ValueError: raise ValueError(f"Fecha inválida: '{value}'. Usá YYYY-MM-DD o YYYY-MM-DDTHH:MM") from None
 
-def parse_time(value: str):
-    dt = from_iso(value);
-    if dt.tzinfo is None: dt = dt.replace(tzinfo=LOCAL_TZ);
-    return dt.astimezone(timezone.utc);
+def parse_time(value: str) -> datetime:
+    dt = from_iso(value)
+    if dt.tzinfo is None: dt = dt.replace(tzinfo=LOCAL_TZ)
+    return dt.astimezone(timezone.utc)
 
 def parse_day(value: str):
-    dt = from_iso(value);
-    if dt.tzinfo is None: return dt.date();
-    return dt.astimezone(LOCAL_TZ).date();
+    dt = from_iso(value)
+    if dt.tzinfo is None: return dt.date()
+    return dt.astimezone(LOCAL_TZ).date()
 
-def to_local(value: str): return parse_time(value).astimezone(LOCAL_TZ).isoformat(timespec="milliseconds");
+def to_local(value: str) -> str: return parse_time(value).astimezone(LOCAL_TZ).isoformat(timespec="milliseconds")
 
-def count_tree(node):
-    total = len(node["files"]);
-    for child in node["folders"].values(): total += count_tree(child);
-    return total;
+def event_time(version_data: dict, key: str) -> datetime:
+    stamp = version_data.get("trackedAt") if version_data.get("del", False) else version_data.get(key)
+    if not stamp: stamp = version_data.get("trackedAt") or version_data.get("modifiedTime")
+    return parse_time(stamp)
 
-def render_tree(node, depth=0):
-    global d
-    lines = [];
-    prefix = "  L " * depth;
+def filter_results(date: str, query: str = "date", use_tracked_at: bool = True, history_dir: Path = HISTORY_DIR) -> list[dict]:
+    key = "trackedAt" if use_tracked_at else "modifiedTime"
 
-    if depth == 0: lines.append(f"[SNAPSHOT: {d}]");
-    for folder, child in node["folders"].items():
-        lines.append(f"{prefix} {folder}");
-        lines.extend(render_tree(child, depth + 1));
-    for file in node["files"]:
-        lines.append(f"{prefix} {file['name']}");
-    if depth == 0: lines.append(f"[{count_tree(node)} resultados]")
+    if query == "date": target_day = parse_day(date)
+    elif query == "datetime": target_time = parse_time(date)
+    else: raise ValueError(f"Modo inválido: {query}")
 
-    return lines
+    results = []
+    for file in history_dir.glob("*.json"):
+        data = json.loads(file.read_text(encoding="utf-8"))
 
-def build_version(results):
+        chosen_version = None
+        chosen_data = None
+
+        for version in sorted(data, key=int):
+            version_data = data[version]
+            stamp = event_time(version_data, key)
+            in_range = (stamp.astimezone(LOCAL_TZ).date() <= target_day if query == "date" else stamp <= target_time)
+            if in_range:
+                chosen_version = version
+                chosen_data = version_data
+
+        if chosen_data is None or chosen_data.get("del", False): continue
+
+        results.append({"version": chosen_version, **chosen_data})
+
+    return results
+
+def build_tree(results: list[dict]) -> dict:
     tree = {"files": [], "folders": {}}
 
     for result in results:
         parts = result["drivePath"].split("/")
         node = tree
 
-        for folder in parts[:-1]:
-            node = node["folders"].setdefault(folder, {"files": [], "folders": {}})
+        for folder in parts[:-1]: node = node["folders"].setdefault(folder, {"files": [], "folders": {}})
 
         node["files"].append({
             "name": parts[-1],
@@ -64,56 +73,41 @@ def build_version(results):
             "modifiedTime": to_local(result["modifiedTime"]),
         })
 
-    lines = render_tree(tree);
-    Path("RESPONSE.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print("\n".join(lines));
-
     return tree
 
-def event_time(version_data, key):
-    stamp = version_data.get("trackedAt") if version_data.get("del", False) else version_data.get(key);
-    if not stamp: stamp = version_data.get("trackedAt") or version_data.get("modifiedTime");
-    return parse_time(stamp);
+def count_tree(node: dict) -> int:
+    return len(node["files"]) + sum(count_tree(child) for child in node["folders"].values())
 
-def filterResults(date, query="date", use_tracked_at=True):
-    key = "trackedAt" if use_tracked_at else "modifiedTime";
+def render_tree(node: dict, depth: int = 0) -> list[str]:
+    lines = []
+    prefix = "  L " * depth
 
-    if query == "date": target_day = parse_day(date);
-    elif query == "datetime": target_time = parse_time(date);
-    else: raise ValueError(f"Modo inválido: {query}");
+    for folder, child in node["folders"].items():
+        lines.append(f"{prefix} {folder}")
+        lines.extend(render_tree(child, depth + 1))
+    for file in node["files"]: lines.append(f"{prefix} {file['name']}")
 
-    results = [];
-    for file in HISTORY_DIR.glob("*.json"):
-        with (open(file, "r", encoding="utf-8") as f): data = json.load(f);
+    return lines
 
-        chosen_version = None;
-        chosen_data = None;
-
-        for version in sorted(data, key=int):
-            version_data = data[version];
-            stamp = event_time(version_data, key);
-            if query == "date": in_range = stamp.astimezone(LOCAL_TZ).date() <= target_day;
-            else: in_range = stamp <= target_time;
-
-            if in_range:
-                chosen_version = version;
-                chosen_data = version_data;
-
-        if chosen_data is None: continue;
-        if chosen_data.get("del", False): continue;
-
-        results.append({"version": chosen_version, **chosen_data});
-
-    return build_version(results);
+def format_snapshot(tree: dict, label: str) -> str:
+    body = render_tree(tree)
+    lines = [f"[SNAPSHOT: {label}]", *body, f"\n[{count_tree(tree)} resultados]"]
+    return "\n".join(lines)
 
 def main():
-    d = input("Date?> ")
-    q = input("Query (date/datetime)?> ")
+    date = input("Date?> ")
+    query = input("Query (date/datetime)?> ")
 
-    try:
-        filterResults(d, q, True)
+    try: results = filter_results(date, query, use_tracked_at=True)
     except ValueError as exc:
         print(f"(!) {exc}")
+        return
+
+    tree = build_tree(results)
+    output = format_snapshot(tree, date)
+
+    Path("RESPONSE.txt").write_text(output + "\n", encoding="utf-8")
+    print(output)
 
 if __name__ == "__main__":
     main()

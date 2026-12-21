@@ -84,7 +84,11 @@ def main():
     history_dir = recon.RECON_DIRS[2]
     temp_dir = files_dir / ".temp"
     tx = ReconTransaction(temp_dir)
-    current = "recon"
+
+    added = 0;
+    changed = 0; # STATS
+    erased = 0; 
+    restored = 0;
 
     try:
         tx.ensure_dir(temp_dir)
@@ -117,6 +121,7 @@ def main():
 
                 tx.prepare_file(history)
                 save_history(history, {"0": new})
+                added += 1;
 
                 continue
 
@@ -136,8 +141,10 @@ def main():
                 print(f"(I) ({new['name']}) Tracked & Up-to-date")
                 continue
 
-            print(f"(!) ({new['name']}) Changes detected:")
-            for change in changes: print(f"    - {change}")
+            print(f"\n(!) ({new['name']}) Changes detected:")
+            for change in changes: 
+                if (change == "restored"): restored += 1;
+                print(f"    - {change}")
 
             next_version = str(int(fresh) + 1);
             target_path = version_dir / f"v{int(next_version):04d}{Path(new['name']).suffix}"
@@ -160,6 +167,7 @@ def main():
             save_history(history, actual)
 
             print(f"(I) New version registered ({next_version})")
+            changed += 1;
 
         current_ids = {item["id"] for item in result["files"]}
 
@@ -182,6 +190,7 @@ def main():
             save_history(history, actual)
 
             print(f"(!) Deletion detected: {last['name']}");
+            erased += 1;
 
         # Succesfully
         if os.path.isdir(temp_dir): shutil.rmtree(temp_dir);
@@ -196,9 +205,16 @@ def main():
         if isinstance(exc, Exception): return 1
         raise
 
-    print("\n-------------------------------------------");
-    print(Fore.GREEN + "(I) Succesfull Update: nothing went wrong." + Fore.WHITE);
-    print("-------------------------------------------");
+    final_msg = "";
+    if (added > 0): final_msg += f"{added} new file(s)";
+    if (changed > 0): final_msg += f", {changed} file(s) changed";
+    if (restored > 0): final_msg += f", {restored} file(s) restored";
+    if (erased > 0): final_msg += f", {erased} file(s) erased";
+    final_msg += ".";
+    if (added == 0 and changed == 0 and erased == 0): final_msg = "nothing changed.";
+    print(f"\n------------ {datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")} ------------------");
+    print(Fore.GREEN + f"(I) Succesfull Update: {final_msg}" + Fore.WHITE);
+    print(f"--------------------------------------------------------");
 
     return 0
 

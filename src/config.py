@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 CONFIG_PATH = BASE_DIR / "settings.json"
@@ -26,4 +27,6 @@ TOKEN_PATH = resolve_path("token")
 RECON_HOME_PATH = resolve_path("recon")
 SCOPES = CONFIG["google_drive"]["scopes"]
 PAGE_SIZE = CONFIG["google_drive"]["page_size"]
-LOCAL_TZ = CONFIG["history"]["timezone"]
+_raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+
+LOCAL_TZ = ZoneInfo(_raw["history"]["timezone"])
