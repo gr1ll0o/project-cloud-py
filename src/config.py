@@ -4,22 +4,30 @@ from zoneinfo import ZoneInfo
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 CONFIG_PATH = BASE_DIR / "settings.json"
+DEFAULT_CONFIG: dict = {
+    "paths": {"credentials": "credentials.json","token": "token.json","recon": "recon",},
+    "google_drive": {"scopes": ["https://www.googleapis.com/auth/drive.readonly"],"page_size": 1000,},
+    "history": {"timezone": "America/Argentina/Buenos_Aires",},
+}
+
+def write_default_config() -> None:
+    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_PATH.write_text(json.dumps(DEFAULT_CONFIG, indent=4, ensure_ascii=False) + "\n",encoding="utf-8")
 
 def load_config() -> dict:
     if not CONFIG_PATH.is_file():
-        raise FileNotFoundError(f"(!) Configuration file not found: {CONFIG_PATH}")
+        print(f"(!) Configuration file not found: {CONFIG_PATH}")
+        print(f"(I) Creating default configuration at {CONFIG_PATH}")
+        write_default_config()
 
-    with CONFIG_PATH.open(encoding="utf-8") as file:
-        return json.load(file)
+    with CONFIG_PATH.open(encoding="utf-8") as file: return json.load(file)
 
 CONFIG = load_config()
 
 def resolve_path(key: str) -> Path:
     value = CONFIG["paths"][key]
     path = Path(value)
-
     if not path.is_absolute(): path = BASE_DIR / path
-
     return path
 
 CREDENTIALS_PATH = resolve_path("credentials")

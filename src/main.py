@@ -1,4 +1,3 @@
-
 import json
 import sys
 import recon
@@ -8,7 +7,6 @@ from drive import download_file, get_drive
 import os
 import shutil
 from colorama import *
-
 
 def save_history(path: Path, history: dict) -> None:
     temp_path = path.with_suffix(".tmp")
@@ -22,7 +20,7 @@ def save_history(path: Path, history: dict) -> None:
         os.replace(temp_path, path)
     finally:
         if temp_path.exists(): temp_path.unlink()
-
+        
 class ReconTransaction:
     """Registra los cambios de una ejecución para poder revertirlos si falla."""
 
