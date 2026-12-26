@@ -72,6 +72,8 @@ class ReconTransaction:
 
 def main():
     drive = get_drive()
+    about = drive.about().get(fields="user(emailAddress,displayName,permissionId,photoLink,kind)").execute()["user"]
+    print(f"(I) Cuenta: {about['displayName']} ({about['emailAddress']})")
 
     if not recon.setup():
         print("\n" + Fore.RED + "(!) Cannot setup recon system" + Fore.WHITE, file=sys.stderr)
@@ -95,7 +97,6 @@ def main():
         temp_dir.chmod(0o700)
 
         for new in result["files"]:
-            current = f"'{new['name']}' ({new['id']})"
             history = history_dir / f'{new["id"]}.json'
             version_dir = files_dir / new["id"]
             tx.ensure_dir(version_dir)
