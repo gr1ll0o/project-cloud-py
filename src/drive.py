@@ -5,7 +5,7 @@ from googleapiclient.discovery import Resource, build
 from googleapiclient.http import MediaIoBaseDownload
 from auth import get_authenticated_client
 import os
-from colorama import *
+from color import Fore, Style
 
 def get_drive() -> Resource:
     """Devuelve un cliente autenticado de Google Drive (API v3)."""

@@ -14,6 +14,7 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
 from config import CREDENTIALS_PATH, TOKEN_PATH, SCOPES, BASE_DIR
+from color import Fore, Style
 
 os.environ.setdefault("OAUTHLIB_INSECURE_TRANSPORT", "1")
 
@@ -201,13 +202,15 @@ def get_authenticated_client() -> Credentials:
                     credentials.refresh(Request())
                     _save_tokens(credentials)
                 else:
-                    raise ValueError("Las credenciales guardadas no son válidas y no se pueden refrescar.")
+                    raise ValueError("(!) The saved credentials are not valid and cannot be refreshed.")
 
-            print("Recovered session.")
+            print("(I) Recovered session.")
             return credentials
         except Exception as exc:
             print("The tokens could not be reused. An attempt will be made to authenticate again.", exc)
 
+    print("(I) Log your account in the browser.")
+    print("(I) Waiting for credentials...")
     credentials = start_google_authentication()
 
     if TOKEN_PATH.exists():

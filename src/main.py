@@ -6,7 +6,7 @@ from pathlib import Path
 from drive import download_file, get_drive
 import os
 import shutil
-from colorama import *
+from color import Fore, Style
 
 def save_history(path: Path, history: dict) -> None:
     temp_path = path.with_suffix(".tmp")
@@ -20,7 +20,7 @@ def save_history(path: Path, history: dict) -> None:
         os.replace(temp_path, path)
     finally:
         if temp_path.exists(): temp_path.unlink()
-        
+
 class ReconTransaction:
     """Registra los cambios de una ejecución para poder revertirlos si falla."""
 
@@ -73,15 +73,14 @@ def main():
     about = drive.about().get(fields="user(emailAddress,displayName,permissionId,photoLink,kind)").execute()["user"]
     print(f"(I) Cuenta: {about['displayName']} ({about['emailAddress']})")
 
-    if not recon.setup():
+    if not recon.setup(about["permissionId"]):
         print("\n" + Fore.RED + "(!) Cannot setup recon system" + Fore.WHITE, file=sys.stderr)
         return 1
 
     print("(I) Recon started.")
 
     result = recon.scan(drive)
-    files_dir = recon.RECON_DIRS[1]
-    history_dir = recon.RECON_DIRS[2]
+    files_dir, history_dir = recon.account_dirs(about["permissionId"])
     temp_dir = files_dir / ".temp"
     tx = ReconTransaction(temp_dir)
 

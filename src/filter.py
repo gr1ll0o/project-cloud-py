@@ -1,11 +1,19 @@
 from datetime import datetime, timezone
 from pathlib import Path
 import json
-import recon
-from config import LOCAL_TZ
+from config import LOCAL_TZ, RECON_HOME_PATH
+import argparse
 
-HISTORY_DIR = Path(recon.RECON_DIRS[2])
-TEST = "2026-12-19T20:03:49.041Z"
+def resolve_history_dir(account: str | None) -> Path:
+    if account: return RECON_HOME_PATH / account / "history"
+    if not RECON_HOME_PATH.is_dir(): raise ValueError(f"No existe el directorio de recon: {RECON_HOME_PATH}")
+
+    accounts = sorted(p.name for p in RECON_HOME_PATH.iterdir() if p.is_dir())
+    
+    if len(accounts) == 1: return RECON_HOME_PATH / accounts[0] / "history"
+    if not accounts: raise ValueError(f"No hay cuentas en {RECON_HOME_PATH}.")
+
+    raise ValueError(f"Hay varias cuentas ({', '.join(accounts)}). Usá --account <permissionId>.")
 
 def from_iso(value: str) -> datetime:
     try: return datetime.fromisoformat(value.strip().replace(" ", "T").replace("Z", "+00:00"))
@@ -28,7 +36,8 @@ def event_time(version_data: dict, key: str) -> datetime:
     if not stamp: stamp = version_data.get("trackedAt") or version_data.get("modifiedTime")
     return parse_time(stamp)
 
-def filter_results(date: str, query: str = "date", use_tracked_at: bool = True, history_dir: Path = HISTORY_DIR) -> list[dict]:
+def filter_results(date: str, query: str = "date", use_tracked_at: bool = True, history_dir: Path | None = None) -> list[dict]:
+    if history_dir is None: raise ValueError("Falta el directorio de historial de la cuenta.")
     key = "trackedAt" if use_tracked_at else "modifiedTime"
 
     if query == "date": target_day = parse_day(date)
@@ -75,8 +84,7 @@ def build_tree(results: list[dict]) -> dict:
 
     return tree
 
-def count_tree(node: dict) -> int:
-    return len(node["files"]) + sum(count_tree(child) for child in node["folders"].values())
+def count_tree(node: dict) -> int: return len(node["files"]) + sum(count_tree(child) for child in node["folders"].values())
 
 def render_tree(node: dict, depth: int = 0) -> list[str]:
     lines = []
@@ -95,10 +103,19 @@ def format_snapshot(tree: dict, label: str) -> str:
     return "\n".join(lines)
 
 def main():
-    date = input("Date?> ")
-    query = input("Query (date/datetime)?> ")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--account", "-a", help="permissionId de la cuenta")
+    args = parser.parse_args()
 
-    try: results = filter_results(date, query, use_tracked_at=True)
+    try:
+        history_dir = resolve_history_dir(args.account)
+        if not history_dir.is_dir():
+            raise ValueError(f"No existe el historial: {history_dir}")
+
+        date = input("Date?> ")
+        query = input("Query (date/datetime)?> ")
+
+        results = filter_results(date, query, use_tracked_at=True, history_dir=history_dir)
     except ValueError as exc:
         print(f"(!) {exc}")
         return

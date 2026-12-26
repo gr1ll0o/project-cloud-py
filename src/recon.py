@@ -4,14 +4,24 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 from config import RECON_HOME_PATH, PAGE_SIZE
+from color import Fore, Style
 
-RECON_DIRS = [RECON_HOME_PATH, RECON_HOME_PATH / "files", RECON_HOME_PATH / "history",]
+# devuelve los directorios segun cuenta (permissionId)
+def account_dirs(permission_id: str) -> list[Path]: 
+    return [
+        RECON_HOME_PATH / permission_id / "files", 
+        RECON_HOME_PATH / permission_id / "history"
+]
 
-def setup() -> bool:
-    """Crea el árbol de directorios local de Recon."""
+# devuelve el directorio del historial segun cuenta
+def history_dir(permission_id: str) -> Path: 
+    return RECON_HOME_PATH / permission_id / "history"
 
+def setup(permission_id: str) -> bool:
+    """Crea el arbol de directorios local de Recon"""
     try:
-        for directory in RECON_DIRS: directory.mkdir(parents=True, exist_ok=True)
+        for directory in [RECON_HOME_PATH, *account_dirs(permission_id)]: 
+            directory.mkdir(parents=True, exist_ok=True)
         return True
     except OSError as exc:
         print(f"(!) Recon setup failed: {exc}")
@@ -27,14 +37,17 @@ def scan(drive: Any, page_size: int = PAGE_SIZE) -> dict[str, list[dict[str, Any
 
     dirs: list[dict[str, Any]] = []
     files: list[dict[str, Any]] = []
-
     pending_dirs: deque[dict[str, str]] = deque([{"id": "root", "name": "", "path": ""}])
 
     print("(I) Starting Recon...")
 
+    visited = 0
     while pending_dirs:
         current_dir = pending_dirs.popleft()
         page_token: str | None = None
+        visited += 1
+        #if visited == 1 or visited % 10 == 0:
+        print(f"\r\033[K(I) Scanning folders: {visited} visited, {len(pending_dirs)} pending, {len(files)} files -> {current_dir['path'] or '/'}", end="", flush=True)
 
         while True:
             params: dict[str, Any] = {
@@ -42,9 +55,8 @@ def scan(drive: Any, page_size: int = PAGE_SIZE) -> dict[str, list[dict[str, Any
                 "pageSize": page_size,
                 "orderBy": "folder,name",
                 "fields": (
-                    "nextPageToken, files(id, name, mimeType, size, "
-                    "modifiedTime, parents)"
-                ),
+                    "nextPageToken, files(id, name, mimeType, size, " "modifiedTime, parents)"
+                )
             }
 
             if page_token: params["pageToken"] = page_token
@@ -62,18 +74,13 @@ def scan(drive: Any, page_size: int = PAGE_SIZE) -> dict[str, list[dict[str, Any
 
                 if item.get("mimeType") == "application/vnd.google-apps.folder":
                     dirs.append(entry)
-                    pending_dirs.append(
-                        {
-                            "id": item["id"],
-                            "name": item["name"],
-                            "path": item_path,
-                        }
-                    )
+                    pending_dirs.append({"id": item["id"], "name": item["name"], "path": item_path})
                 else:
                     files.append(entry)
 
             page_token = response.get("nextPageToken")
             if not page_token: break
 
-    print("(I) Recon finished.")
+    print()
+    print("(I) Recon done.\n")
     return {"dirs": dirs, "files": files}

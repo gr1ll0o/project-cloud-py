@@ -1,8 +1,10 @@
 import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from color import Fore, Style
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+# carpeta raíz del proyecto
+BASE_DIR = Path(__file__).resolve().parent.parent 
 CONFIG_PATH = BASE_DIR / "settings.json"
 DEFAULT_CONFIG: dict = {
     "paths": {"credentials": "credentials.json","token": "token.json","recon": "recon",},
@@ -25,14 +27,16 @@ def load_config() -> dict:
 CONFIG = load_config()
 
 def resolve_path(key: str) -> Path:
+    """Convierte paths relativas a absolutas"""
     value = CONFIG["paths"][key]
     path = Path(value)
     if not path.is_absolute(): path = BASE_DIR / path
     return path
 
-CREDENTIALS_PATH = resolve_path("credentials")
-TOKEN_PATH = resolve_path("token")
-RECON_HOME_PATH = resolve_path("recon")
+CREDENTIALS_PATH = resolve_path("credentials") # app de Google
+TOKEN_PATH = resolve_path("token") # sesión de la cuenta
+RECON_HOME_PATH = resolve_path("recon") # raíz de datos
+
 SCOPES = CONFIG["google_drive"]["scopes"]
 PAGE_SIZE = CONFIG["google_drive"]["page_size"]
 _raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
