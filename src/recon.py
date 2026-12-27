@@ -5,13 +5,14 @@ from pathlib import Path
 from typing import Any
 from config import RECON_HOME_PATH, PAGE_SIZE
 from color import Fore, Style
+from time import sleep
 
 # devuelve los directorios segun cuenta (permissionId)
 def account_dirs(permission_id: str) -> list[Path]: 
     return [
         RECON_HOME_PATH / permission_id / "files", 
         RECON_HOME_PATH / permission_id / "history"
-]
+    ]
 
 # devuelve el directorio del historial segun cuenta
 def history_dir(permission_id: str) -> Path: 
@@ -47,7 +48,7 @@ def scan(drive: Any, page_size: int = PAGE_SIZE) -> dict[str, list[dict[str, Any
         page_token: str | None = None
         visited += 1
         #if visited == 1 or visited % 10 == 0:
-        print(f"\r\033[K(I) Scanning folders: {visited} visited, {len(pending_dirs)} pending, {len(files)} files -> {current_dir['path'] or '/'}", end="", flush=True)
+        print(f"\r\033[K{Fore.YELLOW}(I) Scanning folders: {visited} visited, {len(pending_dirs)} pending, {len(files)} files -> {current_dir['path'] or '/'}", end="", flush=True)
 
         while True:
             params: dict[str, Any] = {
@@ -80,7 +81,9 @@ def scan(drive: Any, page_size: int = PAGE_SIZE) -> dict[str, list[dict[str, Any
 
             page_token = response.get("nextPageToken")
             if not page_token: break
+    print(f"\r\033[K(I) Scanning folders: {visited} visited, {len(pending_dirs)} pending, {len(files)} files -> DONE.", end="", flush=True)
+    sleep(1)
 
     print()
-    print("(I) Recon done.\n")
+    print(f"{Fore.GREEN}(I) Recon done.\n")
     return {"dirs": dirs, "files": files}

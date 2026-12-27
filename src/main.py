@@ -71,13 +71,13 @@ class ReconTransaction:
 def main():
     drive = get_drive()
     about = drive.about().get(fields="user(emailAddress,displayName,permissionId,photoLink,kind)").execute()["user"]
-    print(f"(I) Cuenta: {about['displayName']} ({about['emailAddress']})")
+    print(f"(I) Cuenta: {Style.BRIGHT}{about['displayName']} ({about['emailAddress']})\n")
 
     if not recon.setup(about["permissionId"]):
-        print("\n" + Fore.RED + "(!) Cannot setup recon system" + Fore.WHITE, file=sys.stderr)
+        print("\n" + Fore.RED + "(!) Cannot setup recon system", file=sys.stderr)
         return 1
 
-    print("(I) Recon started.")
+    print(f"{Fore.GREEN}(I) Recon woke up.")
 
     result = recon.scan(drive)
     files_dir, history_dir = recon.account_dirs(about["permissionId"])
@@ -139,7 +139,7 @@ def main():
                 print(f"(I) ({new['name']}) Tracked & Up-to-date")
                 continue
 
-            print(f"\n(!) ({new['name']}) Changes detected:")
+            print(f"\n{Fore.YELLOW}(!) ({new['name']}) Changes detected:")
             for change in changes: 
                 if (change == "restored"): restored += 1;
                 print(f"    - {change}")
@@ -164,7 +164,7 @@ def main():
             tx.prepare_file(history)
             save_history(history, actual)
 
-            print(f"(I) New version registered ({next_version})")
+            print(f"{Fore.BLUE}(I) New version registered ({next_version})")
             changed += 1;
 
         current_ids = {item["id"] for item in result["files"]}
@@ -187,19 +187,19 @@ def main():
             tx.prepare_file(history)
             save_history(history, actual)
 
-            print(f"(!) Deletion detected: {last['name']}");
+            print(f"{Fore.YELLOW}(!) Deletion detected: {last['name']}");
             erased += 1;
 
         # Succesfully
         if os.path.isdir(temp_dir): shutil.rmtree(temp_dir);
     except BaseException as exc:
-        print(f"\n" + Fore.RED + "(!) Failure while processing {current}: {exc}" + Fore.WHITE, file=sys.stderr)
+        print(f"\n" + Fore.RED + "(!) Failure while processing {current}: {exc}", file=sys.stderr)
         try:
             tx.rollback()
         except Exception as rollback_exc:
-            print(f"(!) Rollback failed: {rollback_exc}", file=sys.stderr)
+            print(f"{Fore.RED}(!) Rollback failed: {rollback_exc}", file=sys.stderr)
         else:
-            print("(I) Rollback complete: all changes reverted.", file=sys.stderr)
+            print(f"{Fore.BLUE}(I) Rollback complete: all changes reverted.", file=sys.stderr)
         if isinstance(exc, Exception): return 1
         raise
 
@@ -211,7 +211,7 @@ def main():
     final_msg += ".";
     if (added == 0 and changed == 0 and erased == 0): final_msg = "nothing changed.";
     print(f"\n------------ {datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")} ------------------");
-    print(Fore.GREEN + f"(I) Succesfull Update: {final_msg}" + Fore.WHITE);
+    print(Fore.GREEN + f"(I) Succesfull Update: {final_msg}");
     print(f"--------------------------------------------------------");
 
     return 0
