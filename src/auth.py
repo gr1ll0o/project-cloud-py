@@ -128,10 +128,18 @@ class _AuthRequestHandler(BaseHTTPRequestHandler):
         else:
             self._respond(
                 200,
-                "<h1>Succesfull auth</h1>",
+                """<!doctype html>
+                <html>
+                  <body>
+                    <h1>Succesfull auth</h1>
+                    <p>Podés cerrar esta pestaña.</p>
+                    <script>window.close();</script>
+                  </body>
+                </html>""",
                 content_type="text/html; charset=utf-8",
             )
             self.server.result["credentials"] = self.server.flow.credentials
+
         finally:
             self.server.done.set()
 
@@ -269,19 +277,24 @@ def get_authenticated_client(already_selected_account: Any | None = None) -> Cre
 
     print("(I) Log your account in the browser.")
     print("(I) Waiting for credentials...")
-    credentials = start_google_authentication()
 
-    if TOKEN_PATH.exists():
-        try:
-            previous = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
-            if isinstance(previous, dict):
-                previous = [previous]
-            if not credentials.refresh_token and previous:
-                credentials.refresh_token = previous[-1].get("refresh_token")
-        except (OSError, json.JSONDecodeError):
-            pass
+    try:
+        credentials = start_google_authentication()
+        permission_id = build("drive", "v3", credentials=credentials).about().get(
+            fields="user(permissionId,emailAddress,displayName)"
+        ).execute()["user"]["permissionId"]
+    except Exception as e:
+        print(f"{Fore.RED}(!) Error al obtener credenciales: {e}")
+
+    if not credentials.refresh_token:
+        print(f"{Fore.YELLOW}(!) Google no devolvió refresh_token: esta sesión no se va a renovar automáticamente.")
+
+    for credentials_saved, user in accounts:
+        if permission_id == user["permissionId"]:
+            print(f"{Fore.YELLOW}(!) Account already exists. Using saved session...")
+            return credentials_saved
 
     save_tokens(credentials)
-
     print("(I) Tokens saved.")
+
     return credentials

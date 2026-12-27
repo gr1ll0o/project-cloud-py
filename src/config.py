@@ -5,9 +5,10 @@ from color import Fore, Style
 
 # carpeta raíz del proyecto
 BASE_DIR = Path(__file__).resolve().parent.parent
- 
+
+# settings.json
 CONFIG_PATH = BASE_DIR / "settings.json"
-DEFAULT_CONFIG: dict = {
+DEFAULT_CONFIG: dict = { # to settings generations
     "paths": {"credentials": "credentials.json","token": "tokens.json","recon": "recon",},
     "google_drive": {"scopes": ["https://www.googleapis.com/auth/drive.readonly"],"page_size": 1000,},
     "history": {"timezone": "America/Argentina/Buenos_Aires",},
