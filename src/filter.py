@@ -3,21 +3,22 @@ from pathlib import Path
 import json
 from config import LOCAL_TZ, RECON_HOME_PATH
 import argparse
+from color import Fore, Style
 
 def resolve_history_dir(account: str | None) -> Path:
     if account: return RECON_HOME_PATH / account / "history"
-    if not RECON_HOME_PATH.is_dir(): raise ValueError(f"No existe el directorio de recon: {RECON_HOME_PATH}")
+    if not RECON_HOME_PATH.is_dir(): raise ValueError(f"{Fore.RED}(!) There's no recon directory: {RECON_HOME_PATH}")
 
     accounts = sorted(p.name for p in RECON_HOME_PATH.iterdir() if p.is_dir())
-    
-    if len(accounts) == 1: return RECON_HOME_PATH / accounts[0] / "history"
-    if not accounts: raise ValueError(f"No hay cuentas en {RECON_HOME_PATH}.")
 
-    raise ValueError(f"Hay varias cuentas ({', '.join(accounts)}). Usá --account <permissionId>.")
+    if len(accounts) == 1: return RECON_HOME_PATH / accounts[0] / "history"
+    if not accounts: raise ValueError(f"{Fore.RED}(!) There are no accounts in {RECON_HOME_PATH}.")
+
+    raise ValueError(f"{Fore.YELLOW}There's more than one account ({', '.join(accounts)}), use --account <permissionId>.")
 
 def from_iso(value: str) -> datetime:
     try: return datetime.fromisoformat(value.strip().replace(" ", "T").replace("Z", "+00:00"))
-    except ValueError: raise ValueError(f"Fecha inválida: '{value}'. Usá YYYY-MM-DD o YYYY-MM-DDTHH:MM") from None
+    except ValueError: raise ValueError(f"{Fore.RED}(!) Invalid date: '{value}'. Usá YYYY-MM-DD o YYYY-MM-DDTHH:MM") from None
 
 def parse_time(value: str) -> datetime:
     dt = from_iso(value)
@@ -37,12 +38,12 @@ def event_time(version_data: dict, key: str) -> datetime:
     return parse_time(stamp)
 
 def filter_results(date: str, query: str = "date", use_tracked_at: bool = True, history_dir: Path | None = None) -> list[dict]:
-    if history_dir is None: raise ValueError("Falta el directorio de historial de la cuenta.")
+    if history_dir is None: raise ValueError(f"{Fore.RED}(!) The account history directory is missing.")
     key = "trackedAt" if use_tracked_at else "modifiedTime"
 
     if query == "date": target_day = parse_day(date)
     elif query == "datetime": target_time = parse_time(date)
-    else: raise ValueError(f"Modo inválido: {query}")
+    else: raise ValueError(f"{Fore.RED}(!) Invalid mode: {query}")
 
     results = []
     for file in history_dir.glob("*.json"):
@@ -104,20 +105,19 @@ def format_snapshot(tree: dict, label: str) -> str:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--account", "-a", help="permissionId de la cuenta")
+    parser.add_argument("--account", "-a", help="account permissionId")
     args = parser.parse_args()
 
     try:
         history_dir = resolve_history_dir(args.account)
-        if not history_dir.is_dir():
-            raise ValueError(f"No existe el historial: {history_dir}")
+        if not history_dir.is_dir(): raise ValueError(f"{Fore.RED}(!) There is no history: {history_dir}")
 
-        date = input("Date?> ")
-        query = input("Query (date/datetime)?> ")
+        date = input("(I) Date?> ")
+        query = input("(I) Query (date/datetime)?> ")
 
         results = filter_results(date, query, use_tracked_at=True, history_dir=history_dir)
     except ValueError as exc:
-        print(f"(!) {exc}")
+        print(f"{Fore.RED}(!) {exc}")
         return
 
     tree = build_tree(results)

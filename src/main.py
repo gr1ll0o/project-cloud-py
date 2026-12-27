@@ -71,7 +71,7 @@ class ReconTransaction:
 def main():
     drive = get_drive()
     about = drive.about().get(fields="user(emailAddress,displayName,permissionId,photoLink,kind)").execute()["user"]
-    print(f"(I) Cuenta: {Style.BRIGHT}{about['displayName']} ({about['emailAddress']})\n")
+    print(f"(I) Account: {Style.BRIGHT}{about['displayName']} ({about['emailAddress']})\n")
 
     if not recon.setup(about["permissionId"]):
         print("\n" + Fore.RED + "(!) Cannot setup recon system", file=sys.stderr)
@@ -204,14 +204,14 @@ def main():
         raise
 
     final_msg = "";
-    if (added > 0): final_msg += f"{added} new file(s)";
-    if (changed > 0): final_msg += f", {changed} file(s) changed";
-    if (restored > 0): final_msg += f", {restored} file(s) restored";
-    if (erased > 0): final_msg += f", {erased} file(s) erased";
-    final_msg += ".";
+    if (added > 0): final_msg += f" {added} new file(s),";
+    if (changed > 0): final_msg += f" {changed} file(s) changed,";
+    if (restored > 0): final_msg += f" {restored} file(s) restored,";
+    if (erased > 0): final_msg += f" {erased} file(s) erased.";
+    final_msg = final_msg[:-1] + "."
     if (added == 0 and changed == 0 and erased == 0): final_msg = "nothing changed.";
     print(f"\n------------ {datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")} ------------------");
-    print(Fore.GREEN + f"(I) Succesfull Update: {final_msg}");
+    print(Fore.GREEN + f"(I) Succesfull Update:{final_msg}");
     print(f"--------------------------------------------------------");
 
     return 0

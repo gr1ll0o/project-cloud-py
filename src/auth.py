@@ -13,13 +13,14 @@ from urllib.parse import parse_qs, urlparse
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
+from googleapiclient.discovery import build
 from config import CREDENTIALS_PATH, TOKEN_PATH, SCOPES, BASE_DIR
 from color import Fore, Style
 
 os.environ.setdefault("OAUTHLIB_INSECURE_TRANSPORT", "1")
 
 if not CREDENTIALS_PATH.is_file():
-    raise FileNotFoundError(f"No se encontró el archivo de credenciales: {CREDENTIALS_PATH}")
+    raise FileNotFoundError(f"{Fore.RED}(!) The credentials file was not found.: {CREDENTIALS_PATH}")
 
 with CREDENTIALS_PATH.open(encoding="utf-8") as key_file: _client_config = json.load(key_file)
 KEYS: dict[str, Any] = _client_config.get("installed") or _client_config
@@ -69,9 +70,23 @@ def _token_info_from_credentials(credentials: Credentials) -> dict[str, Any]:
 
     return {key: value for key, value in info.items() if value is not None}
 
+def save_tokens(credentials: Credentials) -> None:
+    new_entry = _token_info_from_credentials(credentials)
+    entries: list[dict[str, Any]] = []
 
-def _save_tokens(credentials: Credentials) -> None:
-    TOKEN_PATH.write_text(json.dumps(_token_info_from_credentials(credentials), indent=2), encoding="utf-8",)
+    if TOKEN_PATH.exists():
+        loaded = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
+        # Si antes guardabas un solo dict, lo envuelve en una lista para migrar solo
+        entries = loaded if isinstance(loaded, list) else [loaded]
+
+    for i, entry in enumerate(entries):
+        if entry.get("refresh_token") == new_entry.get("refresh_token"):
+            entries[i] = new_entry
+            break
+    else:
+        entries.append(new_entry)
+
+    TOKEN_PATH.write_text(json.dumps(entries, indent=2), encoding="utf-8")
     TOKEN_PATH.chmod(0o600)
 
 class _AuthHTTPServer(ThreadingHTTPServer):
@@ -188,26 +203,49 @@ def start_google_authentication() -> Credentials:
         server.server_close()
         print("Local server closed.")
 
-
 def get_authenticated_client() -> Credentials:
     """Recupera la sesión existente o inicia una nueva."""
 
     if TOKEN_PATH.exists():
-        try:
-            info = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
-            credentials = _credentials_from_token_info(info)
+        info = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
+        accounts = []
 
-            if not credentials.valid:
-                if credentials.expired and credentials.refresh_token:
-                    credentials.refresh(Request())
-                    _save_tokens(credentials)
-                else:
-                    raise ValueError("(!) The saved credentials are not valid and cannot be refreshed.")
+        if isinstance(info, dict): info = [info]
+        for cred in info:
+            try:
+                credentials = _credentials_from_token_info(cred)
 
-            print("(I) Recovered session.")
-            return credentials
-        except Exception as exc:
-            print("The tokens could not be reused. An attempt will be made to authenticate again.", exc)
+                if not credentials.valid:
+                    if credentials.expired and credentials.refresh_token:
+                        credentials.refresh(Request())
+                        save_tokens(credentials)
+                    else:
+                        raise ValueError("(!) The saved credentials are not valid and cannot be refreshed.")
+
+                drive = build("drive", "v3", credentials=credentials)
+                user = drive.about().get(
+                    fields="user(displayName,emailAddress,permissionId)"
+                ).execute()["user"]
+
+                accounts.append((credentials, user))
+            except Exception as exc:
+                print("The tokens could not be reused.", exc)
+
+        if accounts:
+            print("(I) Choose an account:")
+            for n, (_, user) in enumerate(accounts, 1): print(f"  {n}. {user['displayName']} ({user['emailAddress']})")
+            other = len(accounts)+1
+            print(f"  {other}. Use other account.")
+
+            while True:
+                raw = input("Account#> ").strip()
+                if raw.isdigit():
+                    choice = int(raw)
+                    if 1 <= choice <= len(accounts):
+                        credentials, user = accounts[int(raw) - 1]
+                        return credentials
+                    if (choice == other): break
+                print("(!) Invalid option.")
 
     print("(I) Log your account in the browser.")
     print("(I) Waiting for credentials...")
@@ -216,12 +254,14 @@ def get_authenticated_client() -> Credentials:
     if TOKEN_PATH.exists():
         try:
             previous = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
-            if not credentials.refresh_token:
-                credentials.refresh_token = previous.get("refresh_token")
+            if isinstance(previous, dict):
+                previous = [previous]
+            if not credentials.refresh_token and previous:
+                credentials.refresh_token = previous[-1].get("refresh_token")
         except (OSError, json.JSONDecodeError):
             pass
 
-    _save_tokens(credentials)
+    save_tokens(credentials)
 
-    print("Tokens saved.")
+    print("(I) Tokens saved.")
     return credentials
