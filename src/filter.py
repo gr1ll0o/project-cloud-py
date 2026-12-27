@@ -37,13 +37,13 @@ def event_time(version_data: dict, key: str) -> datetime:
     if not stamp: stamp = version_data.get("trackedAt") or version_data.get("modifiedTime")
     return parse_time(stamp)
 
-def filter_results(date: str, query: str = "date", use_tracked_at: bool = True, history_dir: Path | None = None) -> list[dict]:
+def filter_results(query: str, mode: str = "date", use_tracked_at: bool = True, history_dir: Path | None = None) -> list[dict]:
     if history_dir is None: raise ValueError(f"{Fore.RED}(!) The account history directory is missing.")
     key = "trackedAt" if use_tracked_at else "modifiedTime"
 
-    if query == "date": target_day = parse_day(date)
-    elif query == "datetime": target_time = parse_time(date)
-    else: raise ValueError(f"{Fore.RED}(!) Invalid mode: {query}")
+    if mode == "date": target_day = parse_day(query)
+    elif mode == "datetime": target_time = parse_time(query)
+    else: raise ValueError(f"{Fore.RED}(!) Invalid mode: {mode}")
 
     results = []
     for file in history_dir.glob("*.json"):
@@ -55,7 +55,7 @@ def filter_results(date: str, query: str = "date", use_tracked_at: bool = True, 
         for version in sorted(data, key=int):
             version_data = data[version]
             stamp = event_time(version_data, key)
-            in_range = (stamp.astimezone(LOCAL_TZ).date() <= target_day if query == "date" else stamp <= target_time)
+            in_range = (stamp.astimezone(LOCAL_TZ).date() <= target_day if mode == "date" else stamp <= target_time)
             if in_range:
                 chosen_version = version
                 chosen_data = version_data
@@ -104,24 +104,26 @@ def format_snapshot(tree: dict, label: str) -> str:
     return "\n".join(lines)
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--account", "-a", help="account permissionId")
+    parser = argparse.ArgumentParser(description="Filter and search motor for Recon")
+    parser.add_argument("account", help="account permissionId")
+    parser.add_argument("query", help="query based in mode")
+    parser.add_argument("--mode", "-m", help="date (YYYY-MM-DD) or datetime (DEFAULT, YYYY-MM-DDTHH:MM)", default="datetime")
     args = parser.parse_args()
 
     try:
         history_dir = resolve_history_dir(args.account)
         if not history_dir.is_dir(): raise ValueError(f"{Fore.RED}(!) There is no history: {history_dir}")
 
-        date = input("(I) Date?> ")
-        query = input("(I) Query (date/datetime)?> ")
+        query = args.query
+        mode = args.mode
 
-        results = filter_results(date, query, use_tracked_at=True, history_dir=history_dir)
+        results = filter_results(query, mode, use_tracked_at=True, history_dir=history_dir)
     except ValueError as exc:
         print(f"{Fore.RED}(!) {exc}")
         return
 
     tree = build_tree(results)
-    output = format_snapshot(tree, date)
+    output = format_snapshot(tree, mode)
 
     Path("RESPONSE.txt").write_text(output + "\n", encoding="utf-8")
     print(output)

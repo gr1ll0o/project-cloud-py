@@ -209,7 +209,7 @@ def main():
     if (restored > 0): final_msg += f" {restored} file(s) restored,";
     if (erased > 0): final_msg += f" {erased} file(s) erased.";
     final_msg = final_msg[:-1] + "."
-    if (added == 0 and changed == 0 and erased == 0): final_msg = "nothing changed.";
+    if (added == 0 and changed == 0 and erased == 0): final_msg = " nothing changed.";
     print(f"\n------------ {datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")} ------------------");
     print(Fore.GREEN + f"(I) Succesfull Update:{final_msg}");
     print(f"--------------------------------------------------------");
