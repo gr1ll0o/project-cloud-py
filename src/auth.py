@@ -203,12 +203,17 @@ def start_google_authentication() -> Credentials:
         server.server_close()
         print("Local server closed.")
 
-def get_authenticated_client() -> Credentials:
+def get_authenticated_client(already_selected_account: Any | None = None) -> Credentials:
     """Recupera la sesión existente o inicia una nueva."""
+
+    accounts = []
+    new = already_selected_account in ("new", "init")
+
+    if already_selected_account and not new and not TOKEN_PATH.exists():
+        raise SystemExit(f"{Fore.RED}(!) Account not found or file not exists.")
 
     if TOKEN_PATH.exists():
         info = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
-        accounts = []
 
         if isinstance(info, dict): info = [info]
         for cred in info:
@@ -231,7 +236,19 @@ def get_authenticated_client() -> Credentials:
             except Exception as exc:
                 print("The tokens could not be reused.", exc)
 
-        if accounts:
+        if already_selected_account:
+            if not new:
+                print(f"(I) Searching account...")
+                choice = 0
+                for user in accounts:
+                    if (already_selected_account == user[1]['permissionId']):
+                        print(f"{Fore.GREEN}(I) Account found. Loading...")
+                        credentials, user = accounts[choice]
+                        return credentials
+                    choice += 1;
+                raise SystemExit(f"{Fore.RED}(!) Account not found.")
+
+        if accounts and not new:
             print("(I) Choose an account:")
             for n, (_, user) in enumerate(accounts, 1): print(f"  {n}. {user['displayName']} ({user['emailAddress']})")
             other = len(accounts)+1
@@ -244,8 +261,11 @@ def get_authenticated_client() -> Credentials:
                     if 1 <= choice <= len(accounts):
                         credentials, user = accounts[int(raw) - 1]
                         return credentials
-                    if (choice == other): break
+                    if (choice == other): 
+                        break
                 print("(!) Invalid option.")
+    if not accounts and not new:
+        print(Fore.YELLOW + "(!) You don't have any linked accounts.")
 
     print("(I) Log your account in the browser.")
     print("(I) Waiting for credentials...")

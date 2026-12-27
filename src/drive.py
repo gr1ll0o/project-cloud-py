@@ -6,10 +6,11 @@ from googleapiclient.http import MediaIoBaseDownload
 from auth import get_authenticated_client
 import os
 from color import Fore, Style
+from typing import Any
 
-def get_drive() -> Resource:
+def get_drive(already_selected_account: Any | None = None) -> Resource:
     """Devuelve un cliente autenticado de Google Drive (API v3)."""
-    credentials = get_authenticated_client()
+    credentials = get_authenticated_client(already_selected_account)
     return build("drive", "v3", credentials=credentials)
 
 NATIVE_EXPORTS: dict[str, tuple[str, str]] = {

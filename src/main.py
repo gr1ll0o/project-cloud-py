@@ -7,6 +7,7 @@ from drive import download_file, get_drive
 import os
 import shutil
 from color import Fore, Style
+import argparse
 
 def save_history(path: Path, history: dict) -> None:
     temp_path = path.with_suffix(".tmp")
@@ -69,7 +70,14 @@ class ReconTransaction:
         for directory in reversed(self._created_dirs): shutil.rmtree(directory, ignore_errors=True)
 
 def main():
-    drive = get_drive()
+    parser = argparse.ArgumentParser(description="Main script")
+    parser.add_argument("account", nargs="?", default="")
+
+    args = parser.parse_args()
+
+    if args.account:  drive = get_drive(args.account)
+    else: drive = get_drive()
+
     about = drive.about().get(fields="user(emailAddress,displayName,permissionId,photoLink,kind)").execute()["user"]
     print(f"(I) Account: {Style.BRIGHT}{about['displayName']} ({about['emailAddress']})\n")
 

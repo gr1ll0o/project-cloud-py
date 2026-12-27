@@ -4,7 +4,8 @@ from zoneinfo import ZoneInfo
 from color import Fore, Style
 
 # carpeta raíz del proyecto
-BASE_DIR = Path(__file__).resolve().parent.parent 
+BASE_DIR = Path(__file__).resolve().parent.parent
+ 
 CONFIG_PATH = BASE_DIR / "settings.json"
 DEFAULT_CONFIG: dict = {
     "paths": {"credentials": "credentials.json","token": "tokens.json","recon": "recon",},
