@@ -75,7 +75,7 @@ def main():
 
     args = parser.parse_args()
 
-    if args.account:  drive = get_drive(args.account)
+    if args.account: drive = get_drive(args.account)
     else: drive = get_drive()
 
     about = drive.about().get(fields="user(emailAddress,displayName,permissionId,photoLink,kind)").execute()["user"]
@@ -98,11 +98,16 @@ def main():
     restored = 0;
 
     try:
+        global history
         tx.ensure_dir(temp_dir)
         temp_dir.chmod(0o700)
 
+        count = 0;
         for new in result["files"]:
+            count+=1
+            print(f"({count}/{len(result["files"])})");
             history = history_dir / f'{new["id"]}.json'
+            current = f"history {history.name}"
             version_dir = files_dir / new["id"]
             tx.ensure_dir(version_dir)
 
@@ -174,11 +179,10 @@ def main():
 
             print(f"{Fore.BLUE}(I) New version registered ({next_version})")
             changed += 1;
-
+        
         current_ids = {item["id"] for item in result["files"]}
 
         for history in history_dir.glob("*.json"): 
-            current = f"history {history.name}"
             file_id = history.stem
             if file_id in current_ids: continue
 
@@ -201,7 +205,7 @@ def main():
         # Succesfully
         if os.path.isdir(temp_dir): shutil.rmtree(temp_dir);
     except BaseException as exc:
-        print(f"\n" + Fore.RED + "(!) Failure while processing {current}: {exc}", file=sys.stderr)
+        print(f"\n" + Fore.RED + f"(!) Failure while processing {current}: {exc}", file=sys.stderr)
         try:
             tx.rollback()
         except Exception as rollback_exc:

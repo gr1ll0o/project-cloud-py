@@ -39,6 +39,7 @@ def scan(drive: Any, page_size: int = PAGE_SIZE) -> dict[str, list[dict[str, Any
     dirs: list[dict[str, Any]] = []
     files: list[dict[str, Any]] = []
     pending_dirs: deque[dict[str, str]] = deque([{"id": "root", "name": "", "path": ""}])
+    seen_dirs: set[str] = {"root"}
 
     print("(I) Starting Recon...")
 
@@ -56,7 +57,8 @@ def scan(drive: Any, page_size: int = PAGE_SIZE) -> dict[str, list[dict[str, Any
                 "pageSize": page_size,
                 "orderBy": "folder,name",
                 "fields": (
-                    "nextPageToken, files(id, name, mimeType, size, " "modifiedTime, parents)"
+                    "nextPageToken, files(id, name, mimeType, size, "
+                    "modifiedTime, parents, shortcutDetails(targetId, targetMimeType))"
                 )
             }
 
@@ -73,9 +75,20 @@ def scan(drive: Any, page_size: int = PAGE_SIZE) -> dict[str, list[dict[str, Any
                 )
                 entry = {**item, "path": item_path, "del": False}
 
-                if item.get("mimeType") == "application/vnd.google-apps.folder":
+                mime_type = item.get("mimeType")
+                shortcut = item.get("shortcutDetails", {})
+                is_folder = mime_type == "application/vnd.google-apps.folder"
+                is_folder_shortcut = (
+                    mime_type == "application/vnd.google-apps.shortcut"
+                    and shortcut.get("targetMimeType") == "application/vnd.google-apps.folder"
+                )
+
+                if is_folder or is_folder_shortcut:
+                    folder_id = shortcut.get("targetId") if is_folder_shortcut else item["id"]
+                    if not folder_id or folder_id in seen_dirs: continue
+                    seen_dirs.add(folder_id)
                     dirs.append(entry)
-                    pending_dirs.append({"id": item["id"], "name": item["name"], "path": item_path})
+                    pending_dirs.append({"id": folder_id, "name": item["name"], "path": item_path})
                 else:
                     files.append(entry)
 
