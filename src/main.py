@@ -8,6 +8,7 @@ import os
 import shutil
 from color import Fore, Style
 import argparse
+from config import FIRST_TIME, set_config
 
 def save_history(path: Path, history: dict) -> None:
     temp_path = path.with_suffix(".tmp")
@@ -70,26 +71,33 @@ class ReconTransaction:
         for directory in reversed(self._created_dirs): shutil.rmtree(directory, ignore_errors=True)
 
 def main():
+    # initial args
     parser = argparse.ArgumentParser(description="Main script")
     parser.add_argument("account", nargs="?", default="")
 
     args = parser.parse_args()
 
+    if (FIRST_TIME): print("Welcome!")
+
+    # get auth drive, depends of an argument
     if args.account: drive = get_drive(args.account)
     else: drive = get_drive()
 
+    # get basic info
     about = drive.about().get(fields="user(emailAddress,displayName,permissionId,photoLink,kind)").execute()["user"]
     print(f"(I) Account: {Style.BRIGHT}{about['displayName']} ({about['emailAddress']})\n")
 
+    # wake up, recon ...
     if not recon.setup(about["permissionId"]):
         print("\n" + Fore.RED + "(!) Cannot setup recon system", file=sys.stderr)
         return 1
 
     print(f"{Fore.GREEN}(I) Recon woke up.")
 
-    result = recon.scan(drive)
+    result = recon.scan(drive) # [[dirs], [files]]
     files_dir, history_dir = recon.account_dirs(about["permissionId"])
     temp_dir = files_dir / ".temp"
+    # start transaction (temp, atomicity downloads)
     tx = ReconTransaction(temp_dir)
 
     added = 0;
@@ -196,14 +204,15 @@ def main():
             deleted["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z");
             actual[str(int(fresh) + 1)] = deleted;
 
-            tx.prepare_file(history)
-            save_history(history, actual)
+            tx.prepare_file(history);
+            save_history(history, actual);
 
             print(f"{Fore.YELLOW}(!) Deletion detected: {last['name']}");
             erased += 1;
 
         # Succesfully
-        if os.path.isdir(temp_dir): shutil.rmtree(temp_dir);
+        if os.path.isdir(temp_dir): shutil.rmtree(temp_dir)
+        if (FIRST_TIME): set_config("general.first_time", False) 
     except BaseException as exc:
         print(f"\n" + Fore.RED + f"(!) Failure while processing {current}: {exc}", file=sys.stderr)
         try:
@@ -222,6 +231,7 @@ def main():
     if (erased > 0): final_msg += f" {erased} file(s) erased.";
     final_msg = final_msg[:-1] + "."
     if (added == 0 and changed == 0 and erased == 0): final_msg = " nothing changed.";
+    
     print(f"\n------------ {datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")} ------------------");
     print(Fore.GREEN + f"(I) Succesfull Update:{final_msg}");
     print(f"--------------------------------------------------------");

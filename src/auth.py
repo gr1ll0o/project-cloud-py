@@ -14,7 +14,7 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
-from config import CREDENTIALS_PATH, TOKEN_PATH, SCOPES, BASE_DIR
+from config import CREDENTIALS_PATH, TOKEN_PATH, SCOPES
 from color import Fore, Style
 
 os.environ.setdefault("OAUTHLIB_INSECURE_TRANSPORT", "1")
@@ -131,15 +131,14 @@ class _AuthRequestHandler(BaseHTTPRequestHandler):
                 """<!doctype html>
                 <html>
                   <body>
-                    <h1>Succesfull auth</h1>
+                    <h1>Succesfull auth!!!</h1>
                     <p>Podés cerrar esta pestaña.</p>
-                    <script>window.close();</script>
+                    <script>window.close();</script> <!-- it seems that doesn't works -->
                   </body>
                 </html>""",
                 content_type="text/html; charset=utf-8",
             )
             self.server.result["credentials"] = self.server.flow.credentials
-
         finally:
             self.server.done.set()
 
@@ -168,25 +167,14 @@ def start_google_authentication() -> Credentials:
         port = server.server_address[1]
         redirect_url = f"http://127.0.0.1:{port}"
 
-        flow = Flow.from_client_config(
-            {"installed": KEYS},
-            scopes=SCOPES,
-            redirect_uri=redirect_url,
-        )
-        auth_url, _ = flow.authorization_url(
-            access_type="offline",
-            prompt="consent",
-        )
+        flow = Flow.from_client_config({"installed": KEYS}, scopes=SCOPES, redirect_uri=redirect_url)
+        auth_url, _ = flow.authorization_url(access_type="offline", prompt="consent")
 
         server.flow = flow
         server.result = {}
         server.done = threading.Event()
 
-        server_thread = threading.Thread(
-            target=server.serve_forever,
-            name="google-oauth-server",
-            daemon=True,
-        )
+        server_thread = threading.Thread(target=server.serve_forever, name="google-oauth-server", daemon=True)
         server_thread.start()
 
         if not webbrowser.open(auth_url):
@@ -215,7 +203,7 @@ def get_authenticated_client(already_selected_account: Any | None = None) -> Cre
     """Recupera la sesión existente o inicia una nueva."""
 
     accounts = []
-    new = already_selected_account in ("new", "init")
+    new = already_selected_account in ("new", "init") # flag to add new account from args
 
     if already_selected_account and not new and not TOKEN_PATH.exists():
         raise SystemExit(f"{Fore.RED}(!) Account not found or file not exists.")
@@ -236,9 +224,7 @@ def get_authenticated_client(already_selected_account: Any | None = None) -> Cre
                         raise ValueError("(!) The saved credentials are not valid and cannot be refreshed.")
 
                 drive = build("drive", "v3", credentials=credentials)
-                user = drive.about().get(
-                    fields="user(displayName,emailAddress,permissionId)"
-                ).execute()["user"]
+                user = drive.about().get(fields="user(displayName,emailAddress,permissionId)").execute()["user"]
 
                 accounts.append((credentials, user))
             except Exception as exc:
