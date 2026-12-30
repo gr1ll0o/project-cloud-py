@@ -1,11 +1,6 @@
 """Autenticación OAuth 2.0 con Google.
 """
-
 from __future__ import annotations
-import json
-import threading
-import webbrowser
-import os
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -16,6 +11,10 @@ from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
 from config import CREDENTIALS_PATH, TOKEN_PATH, SCOPES
 from color import Fore, Style
+import json
+import threading
+import webbrowser
+import os
 
 os.environ.setdefault("OAUTHLIB_INSECURE_TRANSPORT", "1")
 

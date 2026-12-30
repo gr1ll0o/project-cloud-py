@@ -1,14 +1,14 @@
-import json
-import sys
-import recon
 from datetime import datetime, timezone
 from pathlib import Path
 from drive import download_file, get_drive
+from color import Fore, Style
+from config import FIRST_TIME, set_config
+import json
+import sys
+import recon
+import argparse
 import os
 import shutil
-from color import Fore, Style
-import argparse
-from config import FIRST_TIME, set_config
 
 def save_history(path: Path, history: dict) -> None:
     temp_path = path.with_suffix(".tmp")
@@ -210,7 +210,7 @@ def main():
             print(f"{Fore.YELLOW}(!) Deletion detected: {last['name']}");
             erased += 1;
 
-        # Succesfully
+        # succesfully
         if os.path.isdir(temp_dir): shutil.rmtree(temp_dir)
         if (FIRST_TIME): set_config("general.first_time", False) 
     except BaseException as exc:
