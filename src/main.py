@@ -82,25 +82,26 @@ class ReconTransaction:
 def cmd_scan(args):
     if (FIRST_TIME): first_time()
 
-    # get auth drive, depends of an argument
+    #! get auth drive, depends of an argument
     if args.account: drive = get_drive(args.account)
     else: drive = get_drive()
 
-    # get basic info
+    #! get basic info
     about = drive.about().get(fields="user(emailAddress,displayName,permissionId,photoLink,kind)").execute()["user"]
     print(f"(I) Account: {Style.BRIGHT}{about['displayName']} ({about['emailAddress']})\n")
 
-    # wake up, recon...
+    #! wake up, recon...
     if not recon.setup(about["permissionId"]):
         print("\n" + Fore.RED + "(!) Cannot setup recon system", file=sys.stderr)
         return 1
 
-    print(f"{Fore.GREEN}(I) Recon woke up.")
+    print(f"{Fore.GREEN}(I) Recon woke up.") #* success!
 
     result = recon.scan(drive) # [[dirs], [files]]
-    files_dir, history_dir = recon.account_dirs(about["permissionId"])
+    files_dir, history_dir = recon.get_account_dirs(about["permissionId"])
     temp_dir = files_dir / ".temp"
-    # start transaction (temp, atomicity downloads)
+    
+    #! start transaction (temp, atomicity downloads)
     tx = ReconTransaction(temp_dir)
 
     added = 0;
@@ -308,25 +309,25 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-v", "--version", action="version", version=f"%(prog)s {VERSION}")
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
-    #* - recon help -------------------------------------------------------------
+    #* - recon help ------------------------------------------------------------
     c_help = sub.add_parser("help", help="show this help message and exit")
     c_help.set_defaults(func=lambda args: (parser.print_help(), 0)[1])
     #* -------------------------------------------------------------------------
 
-    #* - recon version -------------------------------------------------------------
-    c_help = sub.add_parser("version", help="show program's version number and exit", )
+    #* - recon version ---------------------------------------------------------
+    c_help = sub.add_parser("version", help="show program's version number and exit")
     c_help.set_defaults(func=cmd_version)
     #* -------------------------------------------------------------------------
 
-    #* - recon scan -------------------------------------------------------------
+    #* - recon scan ------------------------------------------------------------
     c_scan = sub.add_parser("scan", help="sync and download changes from Drive")
     c_scan.add_argument("account", default="", nargs="?", metavar="<account_id>")
     c_scan.set_defaults(func=cmd_scan)
     #* -------------------------------------------------------------------------
 
-    #* - recon accounts ---------------------------------------------------------
+    #* - recon accounts --------------------------------------------------------
     c_acc = sub.add_parser("accounts", help="manage accounts")
-    c_acc.set_defaults(func=cmd_accounts)
+    c_acc.set_defaults(func=cmd_accounts) # default: list
     c_acc_sub = c_acc.add_subparsers(metavar="<command> <account>")
 
     # recon accounts list <account_id>

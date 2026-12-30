@@ -1,5 +1,4 @@
-"""Recon: exploración recursiva del árbol de Google Drive.
-"""
+"""Recon: recursive exploration of the Google Drive tree."""
 from collections import deque
 from pathlib import Path
 from typing import Any
@@ -7,33 +6,34 @@ from config import RECON_HOME_PATH, PAGE_SIZE
 from color import Fore, Style
 from time import sleep
 
-# devuelve los directorios segun cuenta (permissionId)
-def account_dirs(permission_id: str) -> list[Path]: 
+# returns the directories based on the account (permissionId)
+def get_account_dirs(permission_id: str) -> list[Path]: 
     return [
         RECON_HOME_PATH / permission_id / "files", 
         RECON_HOME_PATH / permission_id / "history"
     ]
 
-# devuelve el directorio del historial segun cuenta
-def history_dir(permission_id: str) -> Path: 
-    return RECON_HOME_PATH / permission_id / "history"
-
 def setup(permission_id: str) -> bool:
-    """Crea el arbol de directorios local de Recon"""
+    """Create the Recon local directory tree"""
+    account_root = RECON_HOME_PATH / permission_id
+    is_new_account = not account_root.exists()
+
     try:
-        for directory in [RECON_HOME_PATH, *account_dirs(permission_id)]: 
+        for directory in [RECON_HOME_PATH, *get_account_dirs(permission_id)]:
             directory.mkdir(parents=True, exist_ok=True)
-        return True
     except OSError as exc:
-        print(f"(!) Recon setup failed: {exc}")
+        print(f"{Fore.RED}(!) Recon setup failed: {exc}")
         return False
 
+    if is_new_account: print(f"(I) Created new recon folder for account {permission_id}.")
+
+    return True
 
 def scan(drive: Any, page_size: int = PAGE_SIZE) -> dict[str, list[dict[str, Any]]]:
-    """Recorre Drive desde la raíz y separa carpetas de archivos.
+    """Traverse Drive starting from the root and separate folders from files.
 
-    Devuelve ``{"dirs": [...], "files": [...]}``. Cada elemento incluye los
-    campos pedidos a la API más ``path``, la ruta relativa dentro de Drive.
+    Returns ``{"dirs": [...], "files": [...]}``. Each item includes the
+    fields requested from the API, plus ``path``—the relative path within Drive.
     """
 
     dirs: list[dict[str, Any]] = []
@@ -41,14 +41,14 @@ def scan(drive: Any, page_size: int = PAGE_SIZE) -> dict[str, list[dict[str, Any
     pending_dirs: deque[dict[str, str]] = deque([{"id": "root", "name": "", "path": ""}])
     seen_dirs: set[str] = {"root"}
 
-    print("(I) Starting Recon...")
+    print("(I) Starting Recon...\n")
 
     visited = 0
     while pending_dirs:
         current_dir = pending_dirs.popleft()
         page_token: str | None = None
         visited += 1
-        #if visited == 1 or visited % 10 == 0:
+        # if visited == 1 or visited % 10 == 0:
         print(f"\r\033[K{Fore.YELLOW}(I) Scanning folders: {visited} visited, {len(pending_dirs)} pending, {len(files)} files -> {current_dir['path'] or '/'}", end="", flush=True)
 
         while True:

@@ -323,7 +323,7 @@ def get_authenticated_client(already_selected_account: Any | None = None) -> Cre
             raise SystemExit(f"{Fore.RED}(!) Invalid option. Try again.")
 
     if not accounts and not new and not FIRST_TIME: print(Fore.YELLOW + "(!) You don't have any linked accounts.")
-
+    if new: print(f"{Fore.BLUE}(I) Adding a new account.")
     print("(I) Log your account in the browser.")
     print("(?) Waiting for credentials...")
 
