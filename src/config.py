@@ -45,12 +45,7 @@ def load_config() -> dict:
     with CONFIG_PATH.open(encoding="utf-8") as file: return json.load(file)
 
 def set_config(field: str, value: Any) -> Any:
-    """Reemplaza el valor de un campo de ``settings.json`` y guarda el archivo.
-
-    ``field`` acepta rutas con puntos, por ejemplo ``"general.first_time"`` o
-    ``"history.timezone"``. También se puede reemplazar una sección completa
-    pasando su nombre (ej. ``"history"``). Devuelve el valor guardado.
-    """
+    # general.first_time, google_drive.page_size, ...
     config = load_config()
     keys = field.split(".")
     target: Any = config
@@ -78,6 +73,7 @@ def set_config(field: str, value: Any) -> Any:
     CONFIG.clear()
     CONFIG.update(config)
     return value
+
 
 def resolve_path(key: str) -> Path:
     """Convierte paths relativas a absolutas"""

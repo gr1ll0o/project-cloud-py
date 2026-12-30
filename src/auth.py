@@ -24,6 +24,20 @@ if not CREDENTIALS_PATH.is_file():
 with CREDENTIALS_PATH.open(encoding="utf-8") as key_file: _client_config = json.load(key_file)
 KEYS: dict[str, Any] = _client_config.get("installed") or _client_config
 
+def remove_account(permission_id: str) -> bool:
+    """Elimina la cuenta con ese permissionId de tokens.json."""
+    entries = _read_token_entries()
+    kept = [
+        entry for entry in entries
+        if entry.get("user", {}).get("permissionId") != permission_id
+    ]
+
+    if len(kept) == len(entries):
+        return False
+
+    _write_token_entries(kept)
+    return True
+
 def _credentials_from_token_info(info: dict[str, Any]) -> Credentials:
     """Crea credenciales a partir de un ``token.json``."""
 
@@ -63,7 +77,7 @@ def _fetch_user(credentials: Credentials) -> dict[str, Any]:
     drive = build("drive", "v3", credentials=credentials)
     fields = "user(displayName,emailAddress,permissionId)"
     user = drive.about().get(fields=fields).execute()["user"]
-
+    
     return _normalize_user(user)
 
 def _token_info_from_credentials(credentials: Credentials, user: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -96,7 +110,7 @@ def _write_token_entries(entries: list[dict[str, Any]]) -> None:
     temp_path = TOKEN_PATH.with_suffix(".tmp")
     try:
         with temp_path.open("w", encoding="utf-8") as file:
-            json.dump(entries, file, indent=4, ensure_ascii=False)
+            json.dump(entries, file, indent=2, ensure_ascii=False)
             file.write("\n")
             file.flush()
             os.fsync(file.fileno())
@@ -108,16 +122,14 @@ def _write_token_entries(entries: list[dict[str, Any]]) -> None:
 def save_tokens(credentials: Credentials, user: dict[str, Any] | None = None) -> None:
     entries = _read_token_entries()
     new_entry = _token_info_from_credentials(credentials, user)
-    refresh_token = new_entry.get("refresh_token")
 
     for i, entry in enumerate(entries):
-        if refresh_token is not None and entry.get("refresh_token") == refresh_token:
+        if entry.get("refresh_token") == new_entry.get("refresh_token"):
             # if no new user is provided, keep the one that was already saved.
             if user is None and "user" in entry: new_entry["user"] = entry["user"]
             entries[i] = new_entry
             break
-    else:
-        entries.append(new_entry)
+    else: entries.append(new_entry)
 
     _write_token_entries(entries)
 
@@ -311,6 +323,7 @@ def get_authenticated_client(already_selected_account: Any | None = None) -> Cre
             print("(!) Invalid option.")
 
     if not accounts and not new: print(Fore.YELLOW + "(!) You don't have any linked accounts.")
+
     print("(I) Log your account in the browser.")
     print("(I) Waiting for credentials...")
 

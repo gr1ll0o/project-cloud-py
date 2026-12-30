@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from drive import download_file, get_drive
-from auth import get_accounts
+from auth import get_accounts, remove_account
 from color import Fore, Style
 from config import FIRST_TIME, set_config
+from typing import Any
 import json
 import sys
 import recon
@@ -244,22 +245,36 @@ def confirm(message):
     if (str(input(message)).lower() == "y"): return True 
     else: return False
 
+def find_accounts(query: str) -> list[dict[str, Any]]:
+    q = query.strip().lower()
+    return [
+        user for user in get_accounts() if q in user["permissionId"].lower()
+        or q in user["displayName"].lower() or q in user["emailAddress"].lower()
+    ]
+
 def cmd_accounts():
     accounts = get_accounts()
-    if (not accounts): 
-        print("(I) No accounts are linked.")
+    if (not accounts): print(f"{Fore.YELLOW}(I) No accounts are linked.")
     else:
         print(f"(I) Linked accounts ({len(accounts)}):")
         for i, acc in enumerate(accounts): 
             print(f"  {i+1}. {acc['displayName']} ({acc['emailAddress']})")
 
 def cmd_remove_account(args):
-    acc = get_accounts()
+    founded = find_accounts(args.account)
+    
+    if (not founded): raise SystemExit(f"{Fore.RED}(!) Account not found.")
+
     if (not args.y):
         if (not confirm(f"Do you really want to delete {args.account}? (y/n): ")): 
             return 0
 
-    print("DELETE") # FINISH THIS!!!!
+    try:
+        remove_account(founded[0]['permissionId'])
+    except Exception as exc:
+        raise SystemError(exc)
+    finally:
+        print("(!) Account deleted succesfull.")
 
 def build_parser() -> argparse.ArgumentParser:
     # ARGPARSE
