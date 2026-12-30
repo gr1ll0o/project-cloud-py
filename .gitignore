@@ -19,3 +19,4 @@ RESPONSE.txt
 *.log
 .DS_Store
 *.json
+*.cmd
