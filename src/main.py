@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from drive import download_file, get_drive
+from auth import get_accounts
 from color import Fore, Style
 from config import FIRST_TIME, set_config
 import json
@@ -9,6 +10,9 @@ import recon
 import argparse
 import os
 import shutil
+
+def first_time():
+    print(f"{Fore.CYAN}(I) Welcome! It looks like this is your first time using the system. Link your account below to begin the recon process. ")
 
 def save_history(path: Path, history: dict) -> None:
     temp_path = path.with_suffix(".tmp")
@@ -70,14 +74,12 @@ class ReconTransaction:
 
         for directory in reversed(self._created_dirs): shutil.rmtree(directory, ignore_errors=True)
 
-def main():
-    # initial args
-    parser = argparse.ArgumentParser(description="Main script")
-    parser.add_argument("account", nargs="?", default="")
 
-    args = parser.parse_args()
+##########################################
 
-    if (FIRST_TIME): print("Welcome!")
+
+def cmd_scan(args):
+    if (FIRST_TIME): first_time()
 
     # get auth drive, depends of an argument
     if args.account: drive = get_drive(args.account)
@@ -87,7 +89,7 @@ def main():
     about = drive.about().get(fields="user(emailAddress,displayName,permissionId,photoLink,kind)").execute()["user"]
     print(f"(I) Account: {Style.BRIGHT}{about['displayName']} ({about['emailAddress']})\n")
 
-    # wake up, recon ...
+    # wake up, recon...
     if not recon.setup(about["permissionId"]):
         print("\n" + Fore.RED + "(!) Cannot setup recon system", file=sys.stderr)
         return 1
@@ -237,6 +239,43 @@ def main():
     print(f"--------------------------------------------------------");
 
     return 0
+
+def cmd_accounts(args):
+    accounts = get_accounts()
+
+    if (not accounts): 
+        print("(I) No accounts are linked.")
+        return 0
+
+    print(f"(I) Linked accounts ({len(accounts)}):")
+    for i, acc in enumerate(accounts):
+        print(f"  {i+1}. {acc['displayName']} ({acc['emailAddress']})")
+
+def build_parser() -> argparse.ArgumentParser:
+    # ARGPARSE
+    parser = argparse.ArgumentParser(prog="recon")
+    sub = parser.add_subparsers(dest="command", metavar="<command>")
+
+    # scan
+    c_scan = sub.add_parser("scan", help="Sincroniza y descarga cambios de Drive")
+    c_scan.add_argument("account", default="", nargs="?", metavar="<account_id>")
+    c_scan.set_defaults(func=cmd_scan)
+
+    # accounts
+    c_accounts = sub.add_parser("accounts", help="Lista las cuentas vinculadas")
+    c_accounts.set_defaults(func=cmd_accounts)
+
+    return parser
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if not hasattr(args, "func"):
+        parser.print_help()
+        return 0
+
+    return args.func(args)
 
 if __name__ == "__main__":
     raise SystemExit(main())

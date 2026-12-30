@@ -1,6 +1,6 @@
-"""Autenticación OAuth 2.0 con Google.
-"""
+"""Autenticación OAuth 2.0 con Google."""
 from __future__ import annotations
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -31,8 +31,7 @@ def _credentials_from_token_info(info: dict[str, Any]) -> Credentials:
 
     expiry = None
     expiry_date = info.get("expiry_date")
-    if expiry_date:
-        expiry = datetime.fromtimestamp(expiry_date / 1000, tz=timezone.utc).replace(tzinfo=None)
+    if expiry_date: expiry = datetime.fromtimestamp(expiry_date / 1000, tz=timezone.utc).replace(tzinfo=None)
 
     raw_scope = info.get("scope")
 
@@ -50,15 +49,30 @@ def _credentials_from_token_info(info: dict[str, Any]) -> Credentials:
         expiry=expiry,
     )
 
+USER_FIELDS = ("displayName", "emailAddress", "permissionId")
 
-def _token_info_from_credentials(credentials: Credentials) -> dict[str, Any]:
+@dataclass
+class Account:
+    credentials: Credentials
+    user: dict[str, Any]
+
+def _normalize_user(user: dict[str, Any]) -> dict[str, Any]:
+    return {field: user.get(field, "") for field in USER_FIELDS}
+
+def _fetch_user(credentials: Credentials) -> dict[str, Any]:
+    drive = build("drive", "v3", credentials=credentials)
+    fields = "user(displayName,emailAddress,permissionId)"
+    user = drive.about().get(fields=fields).execute()["user"]
+
+    return _normalize_user(user)
+
+def _token_info_from_credentials(credentials: Credentials, user: dict[str, Any] | None = None) -> dict[str, Any]:
     """Serializa las credenciales conservando el formato de ``token.json``."""
 
     info: dict[str, Any] = {
         "access_token": credentials.token,
         "refresh_token": credentials.refresh_token,
         "scope": " ".join(credentials.scopes or SCOPES),
-        "token_type": "Bearer",
         "expiry_date": None,
     }
 
@@ -67,26 +81,91 @@ def _token_info_from_credentials(credentials: Credentials) -> dict[str, Any]:
         if expiry.tzinfo is None: expiry = expiry.replace(tzinfo=timezone.utc)
         info["expiry_date"] = int(expiry.timestamp() * 1000)
 
-    return {key: value for key, value in info.items() if value is not None}
+    info = {key: value for key, value in info.items() if value is not None}
+    if user is not None: info["user"] = _normalize_user(user)
 
-def save_tokens(credentials: Credentials) -> None:
-    new_entry = _token_info_from_credentials(credentials)
-    entries: list[dict[str, Any]] = []
+    return info
 
-    if TOKEN_PATH.exists():
-        loaded = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
-        # Si antes guardabas un solo dict, lo envuelve en una lista para migrar solo
-        entries = loaded if isinstance(loaded, list) else [loaded]
+def _read_token_entries() -> list[dict[str, Any]]:
+    if not TOKEN_PATH.exists(): return []
+    loaded = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
+
+    return loaded if isinstance(loaded, list) else [loaded]
+
+def _write_token_entries(entries: list[dict[str, Any]]) -> None:
+    temp_path = TOKEN_PATH.with_suffix(".tmp")
+    try:
+        with temp_path.open("w", encoding="utf-8") as file:
+            json.dump(entries, file, indent=4, ensure_ascii=False)
+            file.write("\n")
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temp_path, TOKEN_PATH)
+        TOKEN_PATH.chmod(0o600)
+    finally:
+        if temp_path.exists(): temp_path.unlink()
+
+def save_tokens(credentials: Credentials, user: dict[str, Any] | None = None) -> None:
+    entries = _read_token_entries()
+    new_entry = _token_info_from_credentials(credentials, user)
+    refresh_token = new_entry.get("refresh_token")
 
     for i, entry in enumerate(entries):
-        if entry.get("refresh_token") == new_entry.get("refresh_token"):
+        if refresh_token is not None and entry.get("refresh_token") == refresh_token:
+            # if no new user is provided, keep the one that was already saved.
+            if user is None and "user" in entry: new_entry["user"] = entry["user"]
             entries[i] = new_entry
             break
     else:
         entries.append(new_entry)
 
-    TOKEN_PATH.write_text(json.dumps(entries, indent=2), encoding="utf-8")
-    TOKEN_PATH.chmod(0o600)
+    _write_token_entries(entries)
+
+def _resolve_account(entry: dict[str, Any]) -> Account:
+    credentials = _credentials_from_token_info(entry)
+    refreshed = False
+
+    if not credentials.valid:
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(Request())
+            refreshed = True
+        else:
+            raise ValueError("(!) The saved credentials are not valid and cannot be refreshed.")
+
+    user = entry.get("user")
+    if not user:
+        user = _fetch_user(credentials)
+        refreshed = True  # force a save with the new metadata
+
+    if refreshed: save_tokens(credentials, user)
+
+    return Account(credentials=credentials, user=_normalize_user(user))
+
+
+def load_accounts() -> list[Account]:
+    """load tokens, refresh if necessary, and fill in ``user`` if it is missing."""
+    accounts: list[Account] = []
+
+    for entry in _read_token_entries():
+        try: accounts.append(_resolve_account(entry))
+        except Exception as exc: print("The tokens could not be reused.", exc)
+
+    return accounts
+
+
+def get_accounts() -> list[dict[str, Any]]:
+    """Returns ONLY the user data stored in ``tokens.json``."""
+    users: list[dict[str, Any]] = []
+
+    for entry in _read_token_entries():
+        user = entry.get("user")
+        if user: users.append(_normalize_user(user)); continue
+
+        # old tokens without metadata: resolve once and save cache
+        try:  users.append(_resolve_account(entry).user)
+        except Exception as exc: print("The tokens could not be reused.", exc)
+
+    return users
 
 class _AuthHTTPServer(ThreadingHTTPServer):
     """Servidor local que espera la redirección de Google."""
@@ -201,85 +280,55 @@ def start_google_authentication() -> Credentials:
 def get_authenticated_client(already_selected_account: Any | None = None) -> Credentials:
     """Recupera la sesión existente o inicia una nueva."""
 
-    accounts = []
     new = already_selected_account in ("new", "init") # flag to add new account from args
 
     if already_selected_account and not new and not TOKEN_PATH.exists():
         raise SystemExit(f"{Fore.RED}(!) Account not found or file not exists.")
 
-    if TOKEN_PATH.exists():
-        info = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
+    accounts = load_accounts()
 
-        if isinstance(info, dict): info = [info]
-        for cred in info:
-            try:
-                credentials = _credentials_from_token_info(cred)
+    if already_selected_account and not new:
+        print(f"(I) Searching account...")
+        for account in accounts:
+            if already_selected_account == account.user["permissionId"]:
+                print(f"{Fore.GREEN}(I) Account found. Loading...")
+                return account.credentials
+        raise SystemExit(f"{Fore.RED}(!) Account not found.")
 
-                if not credentials.valid:
-                    if credentials.expired and credentials.refresh_token:
-                        credentials.refresh(Request())
-                        save_tokens(credentials)
-                    else:
-                        raise ValueError("(!) The saved credentials are not valid and cannot be refreshed.")
+    if accounts and not new:
+        print("(I) Choose an account:")
+        for n, account in enumerate(accounts, 1):
+            print(f"  {n}. {account.user['displayName']} ({account.user['emailAddress']})")
+        other = len(accounts)+1
+        print(f"  {other}. Use other account.\n")
 
-                drive = build("drive", "v3", credentials=credentials)
-                user = drive.about().get(fields="user(displayName,emailAddress,permissionId)").execute()["user"]
+        while True:
+            raw = input("Account#> ").strip()
+            if raw.isdigit():
+                choice = int(raw)
+                if 1 <= choice <= len(accounts): return accounts[choice - 1].credentials
+                if (choice == other): break
+            print("(!) Invalid option.")
 
-                accounts.append((credentials, user))
-            except Exception as exc:
-                print("The tokens could not be reused.", exc)
-
-        if already_selected_account:
-            if not new:
-                print(f"(I) Searching account...")
-                choice = 0
-                for user in accounts:
-                    if (already_selected_account == user[1]['permissionId']):
-                        print(f"{Fore.GREEN}(I) Account found. Loading...")
-                        credentials, user = accounts[choice]
-                        return credentials
-                    choice += 1;
-                raise SystemExit(f"{Fore.RED}(!) Account not found.")
-
-        if accounts and not new:
-            print("(I) Choose an account:")
-            for n, (_, user) in enumerate(accounts, 1): print(f"  {n}. {user['displayName']} ({user['emailAddress']})")
-            other = len(accounts)+1
-            print(f"  {other}. Use other account.")
-
-            while True:
-                raw = input("Account#> ").strip()
-                if raw.isdigit():
-                    choice = int(raw)
-                    if 1 <= choice <= len(accounts):
-                        credentials, user = accounts[int(raw) - 1]
-                        return credentials
-                    if (choice == other): 
-                        break
-                print("(!) Invalid option.")
-    if not accounts and not new:
-        print(Fore.YELLOW + "(!) You don't have any linked accounts.")
-
+    if not accounts and not new: print(Fore.YELLOW + "(!) You don't have any linked accounts.")
     print("(I) Log your account in the browser.")
     print("(I) Waiting for credentials...")
 
     try:
         credentials = start_google_authentication()
-        permission_id = build("drive", "v3", credentials=credentials).about().get(
-            fields="user(permissionId,emailAddress,displayName)"
-        ).execute()["user"]["permissionId"]
+        user = _fetch_user(credentials)
     except Exception as e:
-        print(f"{Fore.RED}(!) Error al obtener credenciales: {e}")
+        raise SystemExit(f"{Fore.RED}(!) Error al obtener credenciales: {e}")
 
     if not credentials.refresh_token:
         print(f"{Fore.YELLOW}(!) Google no devolvió refresh_token: esta sesión no se va a renovar automáticamente.")
 
-    for credentials_saved, user in accounts:
-        if permission_id == user["permissionId"]:
+    for account in accounts:
+        if user["permissionId"] == account.user["permissionId"]:
             print(f"{Fore.YELLOW}(!) Account already exists. Using saved session...")
-            return credentials_saved
+            return account.credentials
 
-    save_tokens(credentials)
+    save_tokens(credentials, user)
     print("(I) Tokens saved.")
 
     return credentials
