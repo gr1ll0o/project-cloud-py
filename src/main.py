@@ -245,6 +245,11 @@ def confirm(message):
     if (str(input(message)).lower() == "y"): return True
     else: return False
 
+def parse_bool(value):
+    if (value.lower() == "true"): return True
+    if (value.lower() == "false"): return False
+    else: raise SystemExit(F"{Fore.RED}(!) Invalid value: Not a boolean.")
+
 def find_accounts(query: str) -> list[dict[str, Any]]:
     q = query.strip().lower()
     return [
@@ -255,7 +260,7 @@ def find_accounts(query: str) -> list[dict[str, Any]]:
 def cmd_version(args):
     print(f"recon {VERSION}")
 
-def cmd_accounts():
+def cmd_accounts(args):
     accounts = get_accounts()
     if (not accounts): print(f"{Fore.YELLOW}(I) No accounts are linked.")
     else:
@@ -281,11 +286,6 @@ def cmd_conf_get(args):
         print(get_config(args.param))
     except KeyError:
         raise SystemExit(f"{Fore.RED}(!) Param don't exists.")
-
-def parse_bool(value):
-    if (value.lower() == "true"): return True
-    if (value.lower() == "false"): return False
-    else: raise SystemExit(F"{Fore.RED}(!) Invalid value: Not a boolean.")
 
 def cmd_conf_set(args):
     keys = args.param.split(".")

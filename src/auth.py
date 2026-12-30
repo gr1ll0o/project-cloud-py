@@ -310,7 +310,7 @@ def get_authenticated_client(already_selected_account: Any | None = None) -> Cre
     if accounts and not new:
         print("(I) Choose an account:")
         for n, account in enumerate(accounts, 1):
-            print(f"  {n}. {account.user['displayName']} ({account.user['emailAddress']})")
+            print(f"  {n}. {Style.BRIGHT}{account.user['displayName']}{Style.NORMAL} ({account.user['emailAddress']})")
         other = len(accounts)+1
         print(f"  {other}. Use other account.\n")
 
@@ -320,7 +320,7 @@ def get_authenticated_client(already_selected_account: Any | None = None) -> Cre
                 choice = int(raw)
                 if 1 <= choice <= len(accounts): return accounts[choice - 1].credentials
                 if (choice == other): break
-            print("(!) Invalid option.")
+            raise SystemExit(f"{Fore.RED}(!) Invalid option. Try again.")
 
     if not accounts and not new and not FIRST_TIME: print(Fore.YELLOW + "(!) You don't have any linked accounts.")
 
