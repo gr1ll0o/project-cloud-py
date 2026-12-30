@@ -95,8 +95,7 @@ def scan(drive: Any, page_size: int = PAGE_SIZE) -> dict[str, list[dict[str, Any
             page_token = response.get("nextPageToken")
             if not page_token: break
     print(f"\r\033[K(I) Scanning folders: {visited} visited, {len(pending_dirs)} pending, {len(files)} files -> {Fore.GREEN}DONE.", end="", flush=True)
-    sleep(1)
+    sleep(0.5)
 
-    print()
-    print(f"{Fore.GREEN}(I) Recon done.\n")
+    print();print(f"{Fore.GREEN}(I) Recon done.\n")
     return {"dirs": dirs, "files": files}

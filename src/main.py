@@ -269,7 +269,7 @@ def cmd_remove_account(args):
     if (not founded): raise SystemExit(f"{Fore.RED}(!) Account not found.")
 
     if (not args.y):
-        if (not confirm(f"Do you really want to delete {args.account}? (y/n): ")): 
+        if (not confirm(f"{Fore.YELLOW} (?) Do you really want to delete {Style.BRIGHT}{args.account}{Style.NORMAL}?{Fore.RESET} (y/n): ")): 
             return 0
 
     try: remove_account(founded[0]['permissionId'])
@@ -309,12 +309,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
     #* - recon help -------------------------------------------------------------
-    c_help = sub.add_parser("help", help="show this help message")
+    c_help = sub.add_parser("help", help="show this help message and exit")
     c_help.set_defaults(func=lambda args: (parser.print_help(), 0)[1])
     #* -------------------------------------------------------------------------
 
     #* - recon version -------------------------------------------------------------
-    c_help = sub.add_parser("version", help="show the program version", )
+    c_help = sub.add_parser("version", help="show program's version number and exit", )
     c_help.set_defaults(func=cmd_version)
     #* -------------------------------------------------------------------------
 

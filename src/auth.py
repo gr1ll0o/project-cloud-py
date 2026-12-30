@@ -9,7 +9,7 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
-from config import CREDENTIALS_PATH, TOKEN_PATH, SCOPES
+from config import CREDENTIALS_PATH, TOKEN_PATH, SCOPES, FIRST_TIME
 from color import Fore, Style
 import json
 import threading
@@ -300,10 +300,10 @@ def get_authenticated_client(already_selected_account: Any | None = None) -> Cre
     accounts = load_accounts()
 
     if already_selected_account and not new:
-        print(f"(I) Searching account...")
+        print(f"(?) Searching account...")
         for account in accounts:
             if already_selected_account == account.user["permissionId"]:
-                print(f"{Fore.GREEN}(I) Account found. Loading...")
+                print(f"{Fore.GREEN}(?) Account found. Loading...")
                 return account.credentials
         raise SystemExit(f"{Fore.RED}(!) Account not found.")
 
@@ -322,10 +322,10 @@ def get_authenticated_client(already_selected_account: Any | None = None) -> Cre
                 if (choice == other): break
             print("(!) Invalid option.")
 
-    if not accounts and not new: print(Fore.YELLOW + "(!) You don't have any linked accounts.")
+    if not accounts and not new and not FIRST_TIME: print(Fore.YELLOW + "(!) You don't have any linked accounts.")
 
     print("(I) Log your account in the browser.")
-    print("(I) Waiting for credentials...")
+    print("(?) Waiting for credentials...")
 
     try:
         credentials = start_google_authentication()
