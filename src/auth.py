@@ -338,7 +338,7 @@ def get_authenticated_client(already_selected_account: Any | None = None) -> Cre
 
     for account in accounts:
         if user["permissionId"] == account.user["permissionId"]:
-            print(f"{Fore.YELLOW}(!) Account already exists. Using saved session...")
+            print(f"{Fore.YELLOW}(!) Account already exists.")
             return account.credentials
 
     save_tokens(credentials, user)

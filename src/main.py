@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from pathlib import Path
-from drive import download_file, get_drive
+from drive import download_file, get_drive, get_authenticated_client
 from auth import get_accounts, remove_account
 from color import Fore, Style
 from config import FIRST_TIME, set_config, get_config, BOOL_VALUES, VERSION
@@ -78,6 +78,8 @@ class ReconTransaction:
 
 ##########################################
 
+def cmd_add_account(args):
+    get_authenticated_client("new")
 
 def cmd_scan(args):
     if (FIRST_TIME): first_time()
@@ -334,8 +336,12 @@ def build_parser() -> argparse.ArgumentParser:
     acc_list = c_acc_sub.add_parser("list", help="list linked accounts")
     acc_list.set_defaults(func=cmd_accounts)
 
+    # recon accounts add
+    acc_add = c_acc_sub.add_parser("add", help="link new account", aliases=["link", "new"])
+    acc_add.set_defaults(func=cmd_add_account)
+
     # recon accounts remove <account_id>
-    acc_remove = c_acc_sub.add_parser("remove", help="remove an account")
+    acc_remove = c_acc_sub.add_parser("remove", help="remove an account", aliases=["delete", "del", "erase"])
     acc_remove.add_argument("account", metavar="<account_id>", help="account id to remove")
     acc_remove.add_argument("-y", action="store_true", help="skip confirm")
     acc_remove.set_defaults(func=cmd_remove_account)
@@ -356,7 +362,6 @@ def build_parser() -> argparse.ArgumentParser:
     conf_set.add_argument("value", metavar="<param>", help="new value")
     conf_set.set_defaults(func=cmd_conf_set)
     #* -------------------------------------------------------------------------
-
 
     return parser
 
