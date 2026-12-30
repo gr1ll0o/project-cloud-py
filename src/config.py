@@ -4,12 +4,19 @@ from zoneinfo import ZoneInfo
 from color import Fore, Style
 import json
 import os
+import sys
+
+VERSION = "v0.2"
 
 # project root folder
-BASE_DIR = Path(__file__).resolve().parent.parent
+if getattr(sys, "frozen", False):
+    BASE_DIR = Path(sys.executable).resolve().parent
+else:
+    BASE_DIR = Path(__file__).resolve().parent.parent
 
 # settings.json
 CONFIG_PATH = BASE_DIR / "settings.json"
+BOOL_VALUES = ["first_time", "export_pdf"]
 DEFAULT_CONFIG: dict = { # to settings generations
     "paths": {
         "credentials": "credentials.json",
@@ -56,7 +63,7 @@ def set_config(field: str, value: Any) -> Any:
 
     leaf = keys[-1]
     if not isinstance(target, dict) or leaf not in target: raise KeyError(f"Configuration field not found: {field}")
-
+    
     target[leaf] = value
 
     temp_path = CONFIG_PATH.with_suffix(".tmp")
@@ -74,6 +81,22 @@ def set_config(field: str, value: Any) -> Any:
     CONFIG.update(config)
     return value
 
+def get_config(field: str) -> Any:
+    # general.first_time, google_drive.page_size, ...
+    config = load_config()
+    keys = field.split(".")
+    target: Any = config
+
+    for key in keys[:-1]:
+        if not isinstance(target, dict) or key not in target:
+            raise KeyError(f"Configuration field not found: {field}")
+        target = target[key]
+
+    leaf = keys[-1]
+    if not isinstance(target, dict) or leaf not in target:
+        raise KeyError(f"Configuration field not found: {field}")
+
+    return target[leaf]
 
 def resolve_path(key: str) -> Path:
     """Convierte paths relativas a absolutas"""

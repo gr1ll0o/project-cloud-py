@@ -3,7 +3,7 @@ from pathlib import Path
 from drive import download_file, get_drive
 from auth import get_accounts, remove_account
 from color import Fore, Style
-from config import FIRST_TIME, set_config
+from config import FIRST_TIME, set_config, get_config, BOOL_VALUES, VERSION
 from typing import Any
 import json
 import sys
@@ -242,7 +242,7 @@ def cmd_scan(args):
     return 0
 
 def confirm(message):
-    if (str(input(message)).lower() == "y"): return True 
+    if (str(input(message)).lower() == "y"): return True
     else: return False
 
 def find_accounts(query: str) -> list[dict[str, Any]]:
@@ -251,6 +251,9 @@ def find_accounts(query: str) -> list[dict[str, Any]]:
         user for user in get_accounts() if q in user["permissionId"].lower()
         or q in user["displayName"].lower() or q in user["emailAddress"].lower()
     ]
+
+def cmd_version(args):
+    print(f"recon {VERSION}")
 
 def cmd_accounts():
     accounts = get_accounts()
@@ -269,25 +272,59 @@ def cmd_remove_account(args):
         if (not confirm(f"Do you really want to delete {args.account}? (y/n): ")): 
             return 0
 
+    try: remove_account(founded[0]['permissionId'])
+    except Exception as exc: raise SystemError(exc)
+    finally: print("(!) Account deleted succesfull.")
+
+def cmd_conf_get(args):
     try:
-        remove_account(founded[0]['permissionId'])
-    except Exception as exc:
-        raise SystemError(exc)
-    finally:
-        print("(!) Account deleted succesfull.")
+        print(get_config(args.param))
+    except KeyError:
+        raise SystemExit(f"{Fore.RED}(!) Param don't exists.")
+
+def parse_bool(value):
+    if (value.lower() == "true"): return True
+    if (value.lower() == "false"): return False
+    else: raise SystemExit(F"{Fore.RED}(!) Invalid value: Not a boolean.")
+
+def cmd_conf_set(args):
+    keys = args.param.split(".")
+    leaf = keys[-1]
+    bool_arg = leaf in BOOL_VALUES
+
+    if (bool_arg): args.value = parse_bool(args.value)
+    
+    try:
+        if (bool_arg): set_config(args.param, bool(args.value))
+        else: set_config(args.param, args.value)
+    except KeyError:
+        raise SystemExit(f"{Fore.RED}(!) Param don't exists")
+    
+    print(f"(I) {args.param} -> {args.value}")
 
 def build_parser() -> argparse.ArgumentParser:
     # ARGPARSE
     parser = argparse.ArgumentParser(prog="recon")
+    parser.add_argument("-v", "--version", action="version", version=f"%(prog)s {VERSION}")
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
-    # - recon scan -------------------------------------------------------------
+    #* - recon help -------------------------------------------------------------
+    c_help = sub.add_parser("help", help="show this help message")
+    c_help.set_defaults(func=lambda args: (parser.print_help(), 0)[1])
+    #* -------------------------------------------------------------------------
+
+    #* - recon version -------------------------------------------------------------
+    c_help = sub.add_parser("version", help="show the program version", )
+    c_help.set_defaults(func=cmd_version)
+    #* -------------------------------------------------------------------------
+
+    #* - recon scan -------------------------------------------------------------
     c_scan = sub.add_parser("scan", help="sync and download changes from Drive")
     c_scan.add_argument("account", default="", nargs="?", metavar="<account_id>")
     c_scan.set_defaults(func=cmd_scan)
-    # -------------------------------------------------------------------------
+    #* -------------------------------------------------------------------------
 
-    # - recon accounts ---------------------------------------------------------
+    #* - recon accounts ---------------------------------------------------------
     c_acc = sub.add_parser("accounts", help="manage accounts")
     c_acc.set_defaults(func=cmd_accounts)
     c_acc_sub = c_acc.add_subparsers(metavar="<command> <account>")
@@ -301,7 +338,24 @@ def build_parser() -> argparse.ArgumentParser:
     acc_remove.add_argument("account", metavar="<account_id>", help="account id to remove")
     acc_remove.add_argument("-y", action="store_true", help="skip confirm")
     acc_remove.set_defaults(func=cmd_remove_account)
-    # -------------------------------------------------------------------------
+    #* -------------------------------------------------------------------------
+
+    #* - recon config ----------------------------------------------------------
+    c_conf = sub.add_parser("config", help="set/get configs")
+    c_conf_sub = c_conf.add_subparsers(metavar="<get/set> <param>")
+
+    # recon config get <arg>
+    conf_get = c_conf_sub.add_parser("get", help="get an argument's value")
+    conf_get.add_argument("param", metavar="<param>", help="param to get")
+    conf_get.set_defaults(func=cmd_conf_get)
+    
+    # recon config set <arg>
+    conf_set = c_conf_sub.add_parser("set", help="set an argument's value")
+    conf_set.add_argument("param", metavar="<param>", help="param to set")
+    conf_set.add_argument("value", metavar="<param>", help="new value")
+    conf_set.set_defaults(func=cmd_conf_set)
+    #* -------------------------------------------------------------------------
+
 
     return parser
 
