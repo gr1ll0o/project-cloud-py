@@ -311,16 +311,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-v", "--version", action="version", version=f"%(prog)s {VERSION}")
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
-    #* - recon help ------------------------------------------------------------
-    c_help = sub.add_parser("help", help="show this help message and exit")
-    c_help.set_defaults(func=lambda args: (parser.print_help(), 0)[1])
-    #* -------------------------------------------------------------------------
-
-    #* - recon version ---------------------------------------------------------
-    c_help = sub.add_parser("version", help="show program's version number and exit")
-    c_help.set_defaults(func=cmd_version)
-    #* -------------------------------------------------------------------------
-
     #* - recon scan ------------------------------------------------------------
     c_scan = sub.add_parser("scan", help="sync and download changes from Drive")
     c_scan.add_argument("account", default="", nargs="?", metavar="<account_id>")
@@ -361,6 +351,16 @@ def build_parser() -> argparse.ArgumentParser:
     conf_set.add_argument("param", metavar="<param>", help="param to set")
     conf_set.add_argument("value", metavar="<param>", help="new value")
     conf_set.set_defaults(func=cmd_conf_set)
+    #* -------------------------------------------------------------------------
+
+    #* - recon help ------------------------------------------------------------
+    c_help = sub.add_parser("help", help="show this help message and exit")
+    c_help.set_defaults(func=lambda args: (parser.print_help(), 0)[1])
+    #* -------------------------------------------------------------------------
+
+    #* - recon version ---------------------------------------------------------
+    c_help = sub.add_parser("version", help="show program's version number and exit")
+    c_help.set_defaults(func=cmd_version)
     #* -------------------------------------------------------------------------
 
     return parser

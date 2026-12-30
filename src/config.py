@@ -16,7 +16,7 @@ else:
 
 # settings.json
 CONFIG_PATH = BASE_DIR / "settings.json"
-BOOL_VALUES = ["first_time", "export_pdf"]
+BOOL_VALUES = ["first_time", "docs_to_pdf"]
 DEFAULT_CONFIG: dict = { # to settings generations
     "paths": {
         "credentials": "credentials.json",

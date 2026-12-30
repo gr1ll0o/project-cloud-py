@@ -6,6 +6,7 @@ from googleapiclient.http import MediaIoBaseDownload
 from auth import get_authenticated_client
 from color import Fore, Style
 from typing import Any
+from config import get_config
 import os
 
 def get_drive(already_selected_account: Any | None = None) -> Resource:
@@ -13,10 +14,14 @@ def get_drive(already_selected_account: Any | None = None) -> Resource:
     credentials = get_authenticated_client(already_selected_account)
     return build("drive", "v3", credentials=credentials)
 
+DOCS_TO_PDF = ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx")
+if (get_config("general.docs_to_pdf")):
+    DOCS_TO_PDF = ("application/pdf", ".pdf")
+
 NATIVE_EXPORTS: dict[str, tuple[str, str]] = {
-    "application/vnd.google-apps.document": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx",),
-    "application/vnd.google-apps.spreadsheet": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx",),
-    "application/vnd.google-apps.presentation": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx",),
+    "application/vnd.google-apps.document": DOCS_TO_PDF,
+    "application/vnd.google-apps.spreadsheet": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"),
+    "application/vnd.google-apps.presentation": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx"),
     "application/vnd.google-apps.drawing": ("image/png", ".png"),
 }
 
@@ -25,10 +30,8 @@ def download_file(drive, file_id: str, mime_type: str, path: Path, temp_dir, bef
     if mime_type == "application/vnd.google-apps.folder": raise ValueError(f"(X) A folder cannot be downloaded: {file_id}")
     if mime_type == "application/vnd.google-apps.shortcut":
         details = (
-            drive.files()
-            .get(fileId=file_id, fields="shortcutDetails(targetId, targetMimeType)")
-            .execute()
-            .get("shortcutDetails", {})
+            drive.files().get(fileId=file_id, fields="shortcutDetails(targetId, targetMimeType)")
+            .execute().get("shortcutDetails", {})
         )
 
         target_id = details.get("targetId")
