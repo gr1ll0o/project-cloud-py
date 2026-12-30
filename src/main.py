@@ -240,30 +240,53 @@ def cmd_scan(args):
 
     return 0
 
-def cmd_accounts(args):
-    accounts = get_accounts()
+def confirm(message):
+    if (str(input(message)).lower() == "y"): return True 
+    else: return False
 
+def cmd_accounts():
+    accounts = get_accounts()
     if (not accounts): 
         print("(I) No accounts are linked.")
-        return 0
+    else:
+        print(f"(I) Linked accounts ({len(accounts)}):")
+        for i, acc in enumerate(accounts): 
+            print(f"  {i+1}. {acc['displayName']} ({acc['emailAddress']})")
 
-    print(f"(I) Linked accounts ({len(accounts)}):")
-    for i, acc in enumerate(accounts):
-        print(f"  {i+1}. {acc['displayName']} ({acc['emailAddress']})")
+def cmd_remove_account(args):
+    acc = get_accounts()
+    if (not args.y):
+        if (not confirm(f"Do you really want to delete {args.account}? (y/n): ")): 
+            return 0
+
+    print("DELETE") # FINISH THIS!!!!
 
 def build_parser() -> argparse.ArgumentParser:
     # ARGPARSE
     parser = argparse.ArgumentParser(prog="recon")
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
-    # scan
-    c_scan = sub.add_parser("scan", help="Sincroniza y descarga cambios de Drive")
+    # - recon scan -------------------------------------------------------------
+    c_scan = sub.add_parser("scan", help="sync and download changes from Drive")
     c_scan.add_argument("account", default="", nargs="?", metavar="<account_id>")
     c_scan.set_defaults(func=cmd_scan)
+    # -------------------------------------------------------------------------
 
-    # accounts
-    c_accounts = sub.add_parser("accounts", help="Lista las cuentas vinculadas")
-    c_accounts.set_defaults(func=cmd_accounts)
+    # - recon accounts ---------------------------------------------------------
+    c_acc = sub.add_parser("accounts", help="manage accounts")
+    c_acc.set_defaults(func=cmd_accounts)
+    c_acc_sub = c_acc.add_subparsers(metavar="<command> <account>")
+
+    # recon accounts list <account_id>
+    acc_list = c_acc_sub.add_parser("list", help="list linked accounts")
+    acc_list.set_defaults(func=cmd_accounts)
+
+    # recon accounts remove <account_id>
+    acc_remove = c_acc_sub.add_parser("remove", help="remove an account")
+    acc_remove.add_argument("account", metavar="<account_id>", help="account id to remove")
+    acc_remove.add_argument("-y", action="store_true", help="skip confirm")
+    acc_remove.set_defaults(func=cmd_remove_account)
+    # -------------------------------------------------------------------------
 
     return parser
 
