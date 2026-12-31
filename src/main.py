@@ -78,14 +78,13 @@ class ReconTransaction:
 
 ##########################################
 
-def cmd_add_account(args):
-    get_authenticated_client("new")
+def cmd_add_account(args): get_authenticated_client("new")
 
 def cmd_scan(args):
     if (FIRST_TIME): first_time()
 
     #! get auth drive, depends of an argument
-    if args.account: drive = get_drive(args.account)
+    if args.account: drive = get_drive(find_accounts(args.account)[1]['permissionId'])
     else: drive = get_drive()
 
     #! get basic info
@@ -119,14 +118,13 @@ def cmd_scan(args):
         count = 0;
         for new in result["files"]:
             count+=1
-            print(f"({count}/{len(result["files"])})");
             history = history_dir / f'{new["id"]}.json'
             current = f"history {history.name}"
             version_dir = files_dir / new["id"]
             tx.ensure_dir(version_dir)
 
             if not history.is_file():
-                print(f"\n(!) Tracking new file: {new['name']} ({new['mimeType']})")
+                print(f"\n(!) Tracking new file: {new['name']} ({new['mimeType']}) ({count}/{len(result["files"])})")
                 # print(version_dir / f"v0000{Path(new['name']).suffix}")
 
                 target_path = version_dir / f"v0000{Path(new['name']).suffix}"
@@ -163,10 +161,10 @@ def cmd_scan(args):
             if last.get("del", False): changes.append("restored");
 
             if not changes:
-                print(f"(I) ({new['name']}) Tracked & Up-to-date")
+                print(f"(I) ({new['name']}) Tracked & Up-to-date ({count}/{len(result["files"])})")
                 continue
 
-            print(f"\n{Fore.YELLOW}(!) ({new['name']}) Changes detected:")
+            print(f"\n{Fore.YELLOW}(!) ({new['name']}) Changes detected: ({count}/{len(result["files"])})")
             for change in changes: 
                 if (change == "restored"): restored += 1;
                 print(f"    - {change}")
@@ -192,7 +190,7 @@ def cmd_scan(args):
             save_history(history, actual)
 
             print(f"{Fore.BLUE}(I) New version registered ({next_version})")
-            changed += 1;
+            changed += 1;        
         
         current_ids = {item["id"] for item in result["files"]}
 
