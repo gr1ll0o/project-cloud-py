@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from drive import download_file, get_drive, get_authenticated_client
 from auth import get_accounts, remove_account
+from googleapiclient.errors import HttpError
 from color import Fore, Style
 from config import FIRST_TIME, set_config, get_config, BOOL_VALUES, VERSION
 from typing import Any
@@ -78,6 +79,8 @@ class ReconTransaction:
 
 ##########################################
 
+def is_not_found(exc: BaseException) -> bool: return isinstance(exc, HttpError) and int(getattr(exc.resp, "status", 0)) == 404
+
 def cmd_add_account(args): get_authenticated_client("new")
 
 def cmd_scan(args):
@@ -106,9 +109,11 @@ def cmd_scan(args):
     tx = ReconTransaction(temp_dir)
 
     added = 0;
-    changed = 0; # STATS
-    erased = 0; 
+    changed = 0; 
+    erased = 0; # STATS
     restored = 0;
+    not_found = 0;
+    current = "startup";
 
     try:
         global history
@@ -121,22 +126,27 @@ def cmd_scan(args):
             history = history_dir / f'{new["id"]}.json'
             current = f"history {history.name}"
             version_dir = files_dir / new["id"]
-            tx.ensure_dir(version_dir)
 
             if not history.is_file():
                 print(f"\n(!) Tracking new file: {new['name']} ({new['mimeType']}) ({count}/{len(result["files"])})")
                 # print(version_dir / f"v0000{Path(new['name']).suffix}")
 
                 target_path = version_dir / f"v0000{Path(new['name']).suffix}"
-                tx.prepare_file(target_path)
-                version_path = download_file(
-                    drive,
-                    new["id"],
-                    new["mimeType"],
-                    target_path,
-                    temp_dir,
-                    tx.prepare_file,
-                )
+                tx.ensure_dir(version_dir)
+                try:
+                    version_path = download_file(
+                        drive,
+                        new["id"], new["mimeType"],
+                        target_path, temp_dir,
+                        tx.prepare_file,
+                    )
+                except HttpError as exc:
+                    if not is_not_found(exc): raise
+                    print(f"{Fore.YELLOW}(!) ({exc.resp.status}) File not found. Ignoring...", file=sys.stderr)
+                    not_found += 1;
+                    try: version_dir.rmdir()
+                    except OSError: pass
+                    continue
 
                 new["drivePath"] = new["path"]
                 new["path"] = str(version_path.relative_to(files_dir))
@@ -171,15 +181,19 @@ def cmd_scan(args):
 
             next_version = str(int(fresh) + 1);
             target_path = version_dir / f"v{int(next_version):04d}{Path(new['name']).suffix}"
-            tx.prepare_file(target_path)
-            version_path = download_file(
-                drive,
-                new["id"],
-                new["mimeType"],
-                target_path,
-                temp_dir,
-                tx.prepare_file,
-            )
+            tx.ensure_dir(version_dir)
+            try:
+                version_path = download_file(
+                    drive,
+                    new["id"], new["mimeType"],
+                    target_path, temp_dir,
+                    tx.prepare_file,
+                )
+            except HttpError as exc:
+                if not is_not_found(exc): raise
+                print(f"{Fore.YELLOW}(!) ({exc.resp.status}) File not found. Ignoring...", file=sys.stderr)
+                not_found += 1;
+                continue
 
             new["drivePath"] = new["path"]
             new["path"] = str(version_path.relative_to(files_dir))
@@ -218,23 +232,30 @@ def cmd_scan(args):
         if os.path.isdir(temp_dir): shutil.rmtree(temp_dir)
         if (FIRST_TIME): set_config("general.first_time", False) 
     except BaseException as exc:
-        print(f"\n" + Fore.RED + f"(!) Failure while processing {current}: {exc}", file=sys.stderr)
-        try:
-            tx.rollback()
-        except Exception as rollback_exc:
-            print(f"{Fore.RED}(!) Rollback failed: {rollback_exc}", file=sys.stderr)
+        if isinstance(exc, HttpError):
+            status = getattr(getattr(exc, "resp", None), "status", None)
+            reason = exc._get_reason() or str(exc)
+            detail = f"({status}) " if status is not None else ""
         else:
-            print(f"{Fore.BLUE}(I) Rollback complete: all changes reverted.", file=sys.stderr)
+            reason = str(exc)
+            detail = ""
+        print(f"\n" + Fore.RED + f"(!) {detail}Failure while processing {current}: {reason}", file=sys.stderr)
+        
+        try: tx.rollback()
+        except Exception as rollback_exc: print(f"{Fore.RED}(!) Rollback failed: {rollback_exc}", file=sys.stderr)
+        else: print(f"{Fore.BLUE}(I) Rollback complete: all changes reverted.", file=sys.stderr)
+
         if isinstance(exc, Exception): return 1
+        
         raise
 
-    final_msg = "";
-    if (added > 0): final_msg += f" {added} new file(s),";
-    if (changed > 0): final_msg += f" {changed} file(s) changed,";
-    if (restored > 0): final_msg += f" {restored} file(s) restored,";
-    if (erased > 0): final_msg += f" {erased} file(s) erased.";
-    final_msg = final_msg[:-1] + "."
-    if (added == 0 and changed == 0 and erased == 0): final_msg = " nothing changed.";
+    parts = []
+    if (added > 0): parts.append(f"{added} new file(s)");
+    if (changed > 0): parts.append(f"{changed} file(s) changed");
+    if (restored > 0): parts.append(f"{restored} file(s) restored");
+    if (erased > 0): parts.append(f"{erased} file(s) erased");
+    if (not_found > 0): parts.append(f"{not_found} file(s) not found");
+    final_msg = f" {', '.join(parts)}." if parts else " nothing changed.";
     
     print(f"\n------------ {datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")} ------------------");
     print(Fore.GREEN + f"(I) Succesfull Update:{final_msg}");
