@@ -34,7 +34,7 @@ DEFAULT_CONFIG: dict = { # to settings generations
     },
     "general": {
         "first_time": True,
-        "export_pdf": False,
+        "docs_to_pdf": False,
     }
 }
 
