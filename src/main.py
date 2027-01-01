@@ -140,10 +140,8 @@ def cmd_scan(args):
                 tx.ensure_dir(version_dir)
                 try:
                     version_path = download_file(
-                        drive,
-                        new["id"], new["mimeType"],
-                        target_path, temp_dir,
-                        tx.prepare_file,
+                        drive, new["id"], new["mimeType"],
+                        target_path, temp_dir, tx.prepare_file,
                     )
                 except HttpError as exc:
                     if not is_not_found(exc): raise
@@ -189,10 +187,8 @@ def cmd_scan(args):
             tx.ensure_dir(version_dir)
             try:
                 version_path = download_file(
-                    drive,
-                    new["id"], new["mimeType"],
-                    target_path, temp_dir,
-                    tx.prepare_file,
+                    drive, new["id"], new["mimeType"],
+                    target_path, temp_dir, tx.prepare_file,
                 )
             except HttpError as exc:
                 if not is_not_found(exc): raise
