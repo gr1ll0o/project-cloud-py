@@ -1,5 +1,5 @@
 # Dev
-recon/
+.storage/
 
 # Python
 __pycache__/

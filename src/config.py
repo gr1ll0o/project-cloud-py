@@ -6,7 +6,7 @@ import json
 import os
 import sys
 
-VERSION = "v0.2"
+VERSION = "v0.3"
 
 # project root folder
 if getattr(sys, "frozen", False):
@@ -21,7 +21,7 @@ DEFAULT_CONFIG: dict = { # to settings generations
     "paths": {
         "credentials": "credentials.json",
         "token": "tokens.json",
-        "recon": "recon",
+        ".storage": ".storage",
     },
     "google_drive": {
         "scopes": [
@@ -111,7 +111,7 @@ CONFIG = load_config()
 # VARIABLES
 CREDENTIALS_PATH = resolve_path("credentials") # app de Google
 TOKEN_PATH = resolve_path("token") # sesión de la cuenta
-RECON_HOME_PATH = resolve_path("recon") # raíz de datos
+STORAGE_PATH = resolve_path(".storage") # raíz de datos
 
 SCOPES = CONFIG["google_drive"]["scopes"]
 PAGE_SIZE = CONFIG["google_drive"]["page_size"]

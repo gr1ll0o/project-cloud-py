@@ -1,18 +1,18 @@
 from datetime import datetime, timezone
 from pathlib import Path
-from config import LOCAL_TZ, RECON_HOME_PATH
+from config import LOCAL_TZ, STORAGE_PATH
 from color import Fore, Style
 import json
 import argparse
 
 def resolve_history_dir(account: str | None) -> Path:
-    if account: return RECON_HOME_PATH / account / "history"
-    if not RECON_HOME_PATH.is_dir(): raise ValueError(f"{Fore.RED}(!) There's no recon directory: {RECON_HOME_PATH}")
+    if account: return STORAGE_PATH / account / "history"
+    if not STORAGE_PATH.is_dir(): raise ValueError(f"{Fore.RED}(!) There's no recon directory: {STORAGE_PATH}")
 
-    accounts = sorted(p.name for p in RECON_HOME_PATH.iterdir() if p.is_dir())
+    accounts = sorted(p.name for p in STORAGE_PATH.iterdir() if p.is_dir())
 
-    if len(accounts) == 1: return RECON_HOME_PATH / accounts[0] / "history"
-    if not accounts: raise ValueError(f"{Fore.RED}(!) There are no accounts in {RECON_HOME_PATH}.")
+    if len(accounts) == 1: return STORAGE_PATH / accounts[0] / "history"
+    if not accounts: raise ValueError(f"{Fore.RED}(!) There are no accounts in {STORAGE_PATH}.")
 
     raise ValueError(f"{Fore.YELLOW}There's more than one account ({', '.join(accounts)}), use --account <permissionId>.")
 

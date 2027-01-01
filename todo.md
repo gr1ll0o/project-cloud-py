@@ -13,5 +13,3 @@
 - [x] Preparar en settings selector de PDF o .docx
 - [x] Integrar export segun settings (pdf/docx) (EN PROCESO)
 - [x] Arreglar contador de archivos pendientes en scaneo (visualizacion)
-
-Por mas que todo se te vaya a la mierda a veces o los nervios te coman la cabeza, confiá.

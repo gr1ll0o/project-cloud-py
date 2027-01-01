@@ -2,24 +2,24 @@
 from collections import deque
 from pathlib import Path
 from typing import Any
-from config import RECON_HOME_PATH, PAGE_SIZE
+from config import STORAGE_PATH, PAGE_SIZE
 from color import Fore, Style
 from time import sleep
 
 # returns the directories based on the account (permissionId)
 def get_account_dirs(permission_id: str) -> list[Path]: 
     return [
-        RECON_HOME_PATH / permission_id / "files", 
-        RECON_HOME_PATH / permission_id / "history"
+        STORAGE_PATH / permission_id / "files", 
+        STORAGE_PATH / permission_id / "history"
     ]
 
 def setup(permission_id: str) -> bool:
     """Create the Recon local directory tree"""
-    account_root = RECON_HOME_PATH / permission_id
+    account_root = STORAGE_PATH / permission_id
     is_new_account = not account_root.exists()
 
     try:
-        for directory in [RECON_HOME_PATH, *get_account_dirs(permission_id)]:
+        for directory in [STORAGE_PATH, *get_account_dirs(permission_id)]:
             directory.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         print(f"{Fore.RED}(!) Recon setup failed: {exc}")
