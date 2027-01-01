@@ -25,7 +25,7 @@ NATIVE_EXPORTS: dict[str, tuple[str, str]] = {
     "application/vnd.google-apps.drawing": ("image/png", ".png"),
 }
 
-def download_file(drive, file_id: str, mime_type: str, path: Path, temp_dir, before_replace=None) -> Path:
+def download_file(drive, file_id: str, mime_type: str, path: Path, temp_dir, count, total, before_replace=None) -> Path:
     """Descarga un archivo de Drive según su ``mimeType`` y devuelve la ruta final."""
     if mime_type == "application/vnd.google-apps.folder": raise ValueError(f"(X) A folder cannot be downloaded: {file_id}")
     if mime_type == "application/vnd.google-apps.shortcut":
@@ -38,7 +38,7 @@ def download_file(drive, file_id: str, mime_type: str, path: Path, temp_dir, bef
         target_mime = details.get("targetMimeType")
         if not target_id or not target_mime: raise ValueError(f"(X) The shortcut {file_id} does not have a valid destination.")
 
-        return download_file(drive, target_id, target_mime, path, temp_dir, before_replace)
+        return download_file(drive, target_id, target_mime, path, temp_dir, count, total, before_replace)
 
     extension: str | None = None
 
@@ -64,7 +64,7 @@ def download_file(drive, file_id: str, mime_type: str, path: Path, temp_dir, bef
             done = False
             while not done:
                 status, done = downloader.next_chunk()
-                print(f"(I) ({status.resumable_progress}/{status.total_size}) Downloading {path.name}: {int(status.progress() * 100)}%")
+                print(f"(I) ({status.resumable_progress}/{status.total_size}) Downloading {path.name}: {int(status.progress() * 100)}% ({count}/{total})")
 
             fh.flush()
             os.fsync(fh.fileno())

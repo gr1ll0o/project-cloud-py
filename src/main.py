@@ -105,25 +105,20 @@ def cmd_scan(args):
     files_dir, history_dir = recon.get_account_dirs(about["permissionId"])
     temp_dir = files_dir / ".temp"
     
-    #! start transaction (temp, atomicity downloads)
+    #! start transaction (temp, atomicity downloads) and stats
     tx = ReconTransaction(temp_dir)
 
-    added = 0;
-    changed = 0; 
-    erased = 0; # STATS
-    restored = 0;
-    not_found = 0;
-    current = "startup";
+    added = 0; changed = 0 ; erased = 0 ; restored = 0 ; not_found = 0
+    current = "startup"; 
+    pending = [];deletions = [];
 
+    #! begin scan
     print(f"-----------------------------")
     print(f"{Fore.BLUE}(I) All set. Starting scan...")
     print(f"-----------------------------")
 
     try:
         global history
-        tx.ensure_dir(temp_dir)
-        temp_dir.chmod(0o700)
-
         count = 0;
         for new in result["files"]:
             count+=1
@@ -133,30 +128,11 @@ def cmd_scan(args):
 
             if not history.is_file():
                 # DEBUG: to show mimeType, add -> {new['mimeType']}
-                print(f"\n{Fore.BLUE}(!) Tracking new file: {new['name']} ({count}/{len(result["files"])})")
+                print(f"{Fore.BLUE}(!) Tracking new file: {new['name']} ({count}/{len(result["files"])})")
                 # print(version_dir / f"v0000{Path(new['name']).suffix}")
 
                 target_path = version_dir / f"v0000{Path(new['name']).suffix}"
-                tx.ensure_dir(version_dir)
-                try:
-                    version_path = download_file(
-                        drive, new["id"], new["mimeType"],
-                        target_path, temp_dir, tx.prepare_file,
-                    )
-                except HttpError as exc:
-                    if not is_not_found(exc): raise
-                    print(f"{Fore.YELLOW}(!) ({exc.resp.status}) File not found. Ignoring...", file=sys.stderr)
-                    not_found += 1;
-                    try: version_dir.rmdir()
-                    except OSError: pass
-                    continue
-
-                new["drivePath"] = new["path"]
-                new["path"] = str(version_path.relative_to(files_dir))
-                new["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-                tx.prepare_file(history)
-                save_history(history, {"0": new})
+                pending.append((new, history, version_dir, target_path, None, "0"))
                 added += 1;
 
                 continue
@@ -184,27 +160,7 @@ def cmd_scan(args):
 
             next_version = str(int(fresh) + 1);
             target_path = version_dir / f"v{int(next_version):04d}{Path(new['name']).suffix}"
-            tx.ensure_dir(version_dir)
-            try:
-                version_path = download_file(
-                    drive, new["id"], new["mimeType"],
-                    target_path, temp_dir, tx.prepare_file,
-                )
-            except HttpError as exc:
-                if not is_not_found(exc): raise
-                print(f"{Fore.YELLOW}(!) ({exc.resp.status}) File not found. Ignoring...", file=sys.stderr)
-                not_found += 1;
-                continue
-
-            new["drivePath"] = new["path"]
-            new["path"] = str(version_path.relative_to(files_dir))
-            new["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-            actual[next_version] = new
-            tx.prepare_file(history)
-            save_history(history, actual)
-
-            print(f"{Fore.BLUE}(I) New version registered ({next_version})")
+            pending.append((new, history, version_dir, target_path, actual, next_version))
             changed += 1;        
         
         current_ids = {item["id"] for item in result["files"]}
@@ -222,16 +178,83 @@ def cmd_scan(args):
             deleted = {**last, "del": True};
             deleted["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z");
             actual[str(int(fresh) + 1)] = deleted;
-
-            tx.prepare_file(history);
-            save_history(history, actual);
+            deletions.append((history, actual));
 
             print(f"{Fore.YELLOW}(!) Deletion detected: {last['name']}");
             erased += 1;
 
-        # succesfully
+        parts = []
+        if (added > 0): parts.append(f"{added} new file(s)");
+        if (changed > 0): parts.append(f"{changed} file(s) changed");
+        if (restored > 0): parts.append(f"{restored} file(s) restored");
+        if (erased > 0): parts.append(f"{erased} file(s) erased");
+        if (not_found > 0): parts.append(f"{not_found} file(s) not found and ignored");
+        final_msg = f" {', '.join(parts)}." if parts else " nothing changed.";
+
+        print(f"\n--------------------------------------------------------");
+        print(f"(I) {Fore.GREEN}Done scanning{Fore.RESET}:{Style.BRIGHT}{final_msg}")
+        print(f"(I) Creating new version automatically...") if (args.y and final_msg != " nothing changed.") else ()
+        print(f"--------------------------------------------------------");
+        if (final_msg == " nothing changed."): return 0
+
+        #! CONFIRMATION
+        if (not args.y):
+            if (not confirm(f"{Fore.YELLOW}(?) Do you want to apply these changes and create a new version? (y/n): ")):
+                try: tx.rollback()
+                except Exception as rollback_exc: print(f"{Fore.RED}(!) Rollback failed: {rollback_exc}", file=sys.stderr)
+                else: print(f"{Fore.BLUE}(I) Rollback complete: all changes reverted.", file=sys.stderr)
+
+                if os.path.isdir(temp_dir): shutil.rmtree(temp_dir)
+                return 0
+
+        #! ---------- DOWNLOAD SEQUENCE ONCE CONFIRM ----------
+
+        tx.ensure_dir(temp_dir)
+        temp_dir.chmod(0o700)
+
+        count = 0;
+        for new, history, version_dir, target_path, actual, next_version in pending:
+            print();count += 1;
+            current = f"history {history.name}"
+            tx.ensure_dir(version_dir)
+            try:
+                version_path = download_file(
+                    drive, new["id"], new["mimeType"],
+                    target_path, temp_dir,
+                    count, len(result['files']),
+                    tx.prepare_file
+                )
+            except HttpError as exc:
+                if not is_not_found(exc): raise
+                print(f'{Fore.YELLOW}(!) ({exc.resp.status}) File not found: "{new["name"]}". Ignoring...')
+                not_found += 1;
+                if actual is None:
+                    added -= 1;
+                    try: version_dir.rmdir()
+                    except OSError: pass
+                else: changed -= 1;
+                continue
+
+            new["drivePath"] = new["path"]
+            new["path"] = str(version_path.relative_to(files_dir))
+            new["trackedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+            tx.prepare_file(history)
+            if actual is None:
+                save_history(history, {"0": new})
+            else:
+                actual[next_version] = new
+                save_history(history, actual)
+                print(f"{Fore.BLUE}(I) New version registered ({next_version})")
+
+        for history, actual in deletions:
+            current = f"history {history.name}"
+            tx.prepare_file(history)
+            save_history(history, actual)
+
+        #! succesfully
         if os.path.isdir(temp_dir): shutil.rmtree(temp_dir)
-        if (FIRST_TIME): set_config("general.first_time", False) 
+        if (FIRST_TIME): set_config("general.first_time", False)
     except BaseException as exc:
         if isinstance(exc, HttpError):
             status = getattr(getattr(exc, "resp", None), "status", None)
@@ -247,15 +270,15 @@ def cmd_scan(args):
         else: print(f"{Fore.BLUE}(I) Rollback complete: all changes reverted.", file=sys.stderr)
 
         if isinstance(exc, Exception): return 1
-        
         raise
 
+    #! bring final info
     parts = []
     if (added > 0): parts.append(f"{added} new file(s)");
     if (changed > 0): parts.append(f"{changed} file(s) changed");
     if (restored > 0): parts.append(f"{restored} file(s) restored");
     if (erased > 0): parts.append(f"{erased} file(s) erased");
-    if (not_found > 0): parts.append(f"{not_found} file(s) not found");
+    if (not_found > 0): parts.append(f"{not_found} file(s) not found and ignored");
     final_msg = f" {', '.join(parts)}." if parts else " nothing changed.";
     
     print(f"\n------------ {Fore.BLUE}[{datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")}]{Fore.RESET} ------------------");
@@ -334,6 +357,7 @@ def build_parser() -> argparse.ArgumentParser:
     #* - recon scan ------------------------------------------------------------
     c_scan = sub.add_parser("scan", help="sync and download changes from Drive")
     c_scan.add_argument("account", default="", nargs="?", metavar="<account_id>")
+    c_scan.add_argument("-y", action="store_true", help="skip confirm to write a new version.")
     c_scan.set_defaults(func=cmd_scan)
     #* -------------------------------------------------------------------------
 
@@ -342,15 +366,15 @@ def build_parser() -> argparse.ArgumentParser:
     c_acc.set_defaults(func=cmd_accounts) # default: list
     c_acc_sub = c_acc.add_subparsers(metavar="<command> <account>")
 
-    # recon accounts list <account_id>
+        # recon accounts list <account_id>
     acc_list = c_acc_sub.add_parser("list", help="list linked accounts")
     acc_list.set_defaults(func=cmd_accounts)
 
-    # recon accounts add
+        # recon accounts add
     acc_add = c_acc_sub.add_parser("add", help="link new account", aliases=["link", "new"])
     acc_add.set_defaults(func=cmd_add_account)
 
-    # recon accounts remove <account_id>
+        # recon accounts remove <account_id>
     acc_remove = c_acc_sub.add_parser("remove", help="remove an account", aliases=["delete", "del", "erase"])
     acc_remove.add_argument("account", metavar="<account_id>", help="account id to remove")
     acc_remove.add_argument("-y", action="store_true", help="skip confirm")
@@ -361,12 +385,12 @@ def build_parser() -> argparse.ArgumentParser:
     c_conf = sub.add_parser("config", help="set/get configs")
     c_conf_sub = c_conf.add_subparsers(metavar="<get/set> <param>")
 
-    # recon config get <arg>
+        # recon config get <arg>
     conf_get = c_conf_sub.add_parser("get", help="get an argument's value")
     conf_get.add_argument("param", metavar="<param>", help="param to get")
     conf_get.set_defaults(func=cmd_conf_get)
     
-    # recon config set <arg>
+        # recon config set <arg>
     conf_set = c_conf_sub.add_parser("set", help="set an argument's value")
     conf_set.add_argument("param", metavar="<param>", help="param to set")
     conf_set.add_argument("value", metavar="<param>", help="new value")
