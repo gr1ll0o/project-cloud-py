@@ -4,7 +4,6 @@
 
 - [ ] Integrar ``filter`` como comando
 - [ ] Crear feature ``export``
-- [ ] Añadir confirmacion de nueva version en el scan (-y)
 
 ## Hecho
 
@@ -13,3 +12,4 @@
 - [x] Preparar en settings selector de PDF o .docx
 - [x] Integrar export segun settings (pdf/docx) (EN PROCESO)
 - [x] Arreglar contador de archivos pendientes en scaneo (visualizacion)
+- [X] Añadir confirmacion de nueva version en el scan (-y)

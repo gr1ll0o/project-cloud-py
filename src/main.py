@@ -87,7 +87,10 @@ def cmd_scan(args):
     if (FIRST_TIME): first_time()
 
     #! get auth drive, depends of an argument
-    if args.account: drive = get_drive(find_accounts(args.account)[1]['permissionId'])
+    if args.account:
+        founded = find_accounts(args.account)
+        if (not founded): raise SystemExit(f"{Fore.RED}(!) Account not found.")
+        drive = get_drive(founded[0]['permissionId'])
     else: drive = get_drive()
 
     #! get basic info
@@ -195,6 +198,7 @@ def cmd_scan(args):
         print(f"(I) {Fore.GREEN}Done scanning{Fore.RESET}:{Style.BRIGHT}{final_msg}")
         print(f"(I) Creating new version automatically...") if (args.y and final_msg != " nothing changed.") else ()
         print(f"--------------------------------------------------------");
+        if (FIRST_TIME): set_config("general.first_time", False)
         if (final_msg == " nothing changed."): return 0
 
         #! CONFIRMATION
@@ -221,7 +225,7 @@ def cmd_scan(args):
                 version_path = download_file(
                     drive, new["id"], new["mimeType"],
                     target_path, temp_dir,
-                    count, len(result['files']),
+                    count, len(pending),
                     tx.prepare_file
                 )
             except HttpError as exc:

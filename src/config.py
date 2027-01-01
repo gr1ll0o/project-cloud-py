@@ -6,7 +6,7 @@ import json
 import os
 import sys
 
-VERSION = "v0.4"
+VERSION = "v0.4.1"
 
 # project root folder
 if getattr(sys, "frozen", False):
