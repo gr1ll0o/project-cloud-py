@@ -99,7 +99,7 @@ def get_config(field: str) -> Any:
     return target[leaf]
 
 def resolve_path(key: str) -> Path:
-    """Convierte paths relativas a absolutas"""
+    """relative to absolute paths"""
     value = CONFIG["paths"][key]
     path = Path(value)
     if not path.is_absolute(): path = BASE_DIR / path
@@ -109,9 +109,9 @@ def resolve_path(key: str) -> Path:
 CONFIG = load_config()
 
 # VARIABLES
-CREDENTIALS_PATH = resolve_path("credentials") # app de Google
-TOKEN_PATH = resolve_path("token") # sesión de la cuenta
-STORAGE_PATH = resolve_path(".storage") # raíz de datos
+CREDENTIALS_PATH = resolve_path("credentials") # Google app
+TOKEN_PATH = resolve_path("token") # account session
+STORAGE_PATH = resolve_path(".storage") # root dir
 
 SCOPES = CONFIG["google_drive"]["scopes"]
 PAGE_SIZE = CONFIG["google_drive"]["page_size"]
