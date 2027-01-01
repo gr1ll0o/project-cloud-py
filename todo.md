@@ -2,6 +2,7 @@
 
 ## Pendiente / Ideas
 
+- [ ] Preguntar al usuario si, al borrar una cuenta, borrar tambien su directorio en storage
 - [ ] Integrar ``filter`` como comando
 - [ ] Crear feature ``export``
 

@@ -327,9 +327,11 @@ def cmd_remove_account(args):
         if (not confirm(f"{Fore.YELLOW} (?) Do you really want to delete {Style.BRIGHT}{args.account}{Style.NORMAL}?{Fore.RESET} (y/n): ")): 
             return 0
 
-    try: remove_account(founded[0]['permissionId'])
+    try: removed = remove_account(founded[0]['permissionId'])
     except Exception as exc: raise SystemError(exc)
-    finally: print("(!) Account deleted succesfull.")
+
+    if (not removed): raise SystemExit(f"{Fore.RED}(!) Account not found in tokens.")
+    print("(!) Account deleted succesfull.")
 
 def cmd_conf_get(args):
     try:
