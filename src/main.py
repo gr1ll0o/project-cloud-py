@@ -115,6 +115,10 @@ def cmd_scan(args):
     not_found = 0;
     current = "startup";
 
+    print(f"-----------------------------")
+    print(f"{Fore.BLUE}(I) All set. Starting scan...")
+    print(f"-----------------------------")
+
     try:
         global history
         tx.ensure_dir(temp_dir)
@@ -128,7 +132,8 @@ def cmd_scan(args):
             version_dir = files_dir / new["id"]
 
             if not history.is_file():
-                print(f"\n(!) Tracking new file: {new['name']} ({new['mimeType']}) ({count}/{len(result["files"])})")
+                # DEBUG: to show mimeType, add -> {new['mimeType']}
+                print(f"\n{Fore.BLUE}(!) Tracking new file: {new['name']} ({count}/{len(result["files"])})")
                 # print(version_dir / f"v0000{Path(new['name']).suffix}")
 
                 target_path = version_dir / f"v0000{Path(new['name']).suffix}"
@@ -257,8 +262,8 @@ def cmd_scan(args):
     if (not_found > 0): parts.append(f"{not_found} file(s) not found");
     final_msg = f" {', '.join(parts)}." if parts else " nothing changed.";
     
-    print(f"\n------------ {datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")} ------------------");
-    print(Fore.GREEN + f"(I) Succesfull Update:{final_msg}");
+    print(f"\n------------ {Fore.BLUE}[{datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")}]{Fore.RESET} ------------------");
+    print(Fore.GREEN + f"(I) Succesfull Update:{Style.BRIGHT}{final_msg}");
     print(f"--------------------------------------------------------");
 
     return 0

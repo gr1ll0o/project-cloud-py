@@ -41,11 +41,11 @@ DEFAULT_CONFIG: dict = { # to settings generations
 def write_default_config() -> None:
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_PATH.write_text(json.dumps(DEFAULT_CONFIG, indent=4, ensure_ascii=False) + "\n",encoding="utf-8")
-    print("(I) Done.")
+    print(f"{Fore.GREEN}(I) Done.")
 
 def load_config() -> dict:
     if not CONFIG_PATH.is_file():
-        print(f"(!) Configuration file not found: {CONFIG_PATH}")
+        print(f"{Fore.YELLOW}(!) Configuration file not found: {CONFIG_PATH}")
         print(f"(I) Creating default configuration at {CONFIG_PATH}...")
         write_default_config()
 
