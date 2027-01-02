@@ -2,7 +2,6 @@
 
 ## Pendiente / Ideas
 
-- [ ] Integrar ``filter`` como comando
 - [ ] Crear feature ``export``
 
 - [ ] Añadir, luego de todo, comando ``update`` (analizar esto al elegir si se traduce a nativo o en python puro)
@@ -16,3 +15,4 @@
 - [x] Arreglar contador de archivos pendientes en scaneo (visualizacion)
 - [X] Añadir confirmacion de nueva version en el scan (-y)
 - [X] Preguntar al usuario si, al borrar una cuenta, borrar tambien su directorio en storage
+- [X] Integrar ``snap`` como comando (RENOMBRADO filter.py)

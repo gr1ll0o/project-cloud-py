@@ -2,8 +2,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from config import LOCAL_TZ, STORAGE_PATH
 from color import Fore, Style
+from main import find_accounts
+from pypager import Pager, FormattedTextSource
+from prompt_toolkit.formatted_text import ANSI
 import json
-import argparse
+import sys
+
+FOLDER_ICON = "📁"
+FILE_ICON = "📄"
 
 def resolve_history_dir(account: str | None) -> Path:
     if account: return STORAGE_PATH / account / "history"
@@ -18,7 +24,7 @@ def resolve_history_dir(account: str | None) -> Path:
 
 def from_iso(value: str) -> datetime:
     try: return datetime.fromisoformat(value.strip().replace(" ", "T").replace("Z", "+00:00"))
-    except ValueError: raise ValueError(f"{Fore.RED}(!) Invalid date: '{value}'. Usá YYYY-MM-DD o YYYY-MM-DDTHH:MM") from None
+    except ValueError: raise ValueError(f"{Fore.RED}(!) Invalid date: '{value}'. Use YYYY-MM-DD o YYYY-MM-DDTHH:MM") from None
 
 def parse_time(value: str) -> datetime:
     dt = from_iso(value)
@@ -37,13 +43,17 @@ def event_time(version_data: dict, key: str) -> datetime:
     if not stamp: stamp = version_data.get("trackedAt") or version_data.get("modifiedTime")
     return parse_time(stamp)
 
-def filter_results(query: str, mode: str = "date", use_tracked_at: bool = True, history_dir: Path | None = None) -> list[dict]:
+def snap_results(query: str, use_tracked_at: bool = True, history_dir: Path | None = None) -> list[dict]:
+    global key
     if history_dir is None: raise ValueError(f"{Fore.RED}(!) The account history directory is missing.")
+
+    # trackedAt: 
     key = "trackedAt" if use_tracked_at else "modifiedTime"
 
-    if mode == "date": target_day = parse_day(query)
-    elif mode == "datetime": target_time = parse_time(query)
-    else: raise ValueError(f"{Fore.RED}(!) Invalid mode: {mode}")
+    query = query.strip();
+    has_time = ("T" in query or " " in query or ":" in query);
+    if has_time: target_time = parse_time(query)
+    else: target_day = parse_day(query)
 
     results = []
     for file in history_dir.glob("*.json"):
@@ -55,7 +65,7 @@ def filter_results(query: str, mode: str = "date", use_tracked_at: bool = True, 
         for version in sorted(data, key=int):
             version_data = data[version]
             stamp = event_time(version_data, key)
-            in_range = (stamp.astimezone(LOCAL_TZ).date() <= target_day if mode == "date" else stamp <= target_time)
+            in_range = (stamp <= target_time if has_time else stamp.astimezone(LOCAL_TZ).date() <= target_day)
             if in_range:
                 chosen_version = version
                 chosen_data = version_data
@@ -88,45 +98,53 @@ def build_tree(results: list[dict]) -> dict:
 def count_tree(node: dict) -> int: return len(node["files"]) + sum(count_tree(child) for child in node["folders"].values())
 
 def render_tree(node: dict, depth: int = 0) -> list[str]:
-    lines = []
-    prefix = "  L " * depth
+    lines: list[str] = []
 
-    for folder, child in node["folders"].items():
-        lines.append(f"{prefix} {folder}")
-        lines.extend(render_tree(child, depth + 1))
-    for file in node["files"]: lines.append(f"{prefix} {file['name']}")
+    def walk(current: dict, prefix: str = "") -> None:
+        folders = sorted(current["folders"].items(), key=lambda item: item[0].casefold())
+        files = sorted(current["files"], key=lambda item: item["name"].casefold())
 
+        entries = [("folder", name, child) for name, child in folders]
+        entries += [("file", file["name"], file) for file in files]
+
+        for index, (kind, name, data) in enumerate(entries):
+            last = index == len(entries) - 1
+            branch = "└── " if last else "├── "
+            child_prefix = prefix + ("    " if last else "│   ")
+
+            if kind == "folder":
+                lines.append(f"{prefix}{branch}{Style.BRIGHT}{Fore.YELLOW}{FOLDER_ICON} {name}{Style.RESET_ALL}")
+                walk(data, child_prefix)
+            else: lines.append(f"{prefix}{branch}{FILE_ICON} {name}")
+
+    walk(node, "  " * depth)
     return lines
 
-def format_snapshot(tree: dict, label: str) -> str:
+def format_snapshot(tree: dict, label: str, mode) -> str:
     body = render_tree(tree)
-    lines = [f"[SNAPSHOT: {label}]", *body, f"\n[{count_tree(tree)} resultados]"]
-    return "\n".join(lines)
+    total = count_tree(tree)
 
-def main():
-    parser = argparse.ArgumentParser(description="Filter and search motor for Recon")
-    parser.add_argument("account", help="account permissionId")
-    parser.add_argument("query", help="query based in mode")
-    parser.add_argument("--mode", "-m", help="date (YYYY-MM-DD) or datetime (DEFAULT, YYYY-MM-DDTHH:MM)", default="datetime")
-    args = parser.parse_args()
+    return "\n".join([f"{Fore.CYAN}[SNAPSHOT: {label}, {mode}]{Style.RESET_ALL}",*body,"",f"{Style.DIM}[{total} resultados]{Style.RESET_ALL}"])
 
-    try:
-        history_dir = resolve_history_dir(args.account)
-        if not history_dir.is_dir(): raise ValueError(f"{Fore.RED}(!) There is no history: {history_dir}")
+def page_output(text: str) -> None:
+    if (not sys.stdout.isatty()): print(text);return
 
-        query = args.query
-        mode = args.mode
+    pager = Pager()
+    pager.add_source(FormattedTextSource(ANSI(text)))
+    pager.run()
+    print(text)
 
-        results = filter_results(query, mode, use_tracked_at=True, history_dir=history_dir)
-    except ValueError as exc:
-        print(f"{Fore.RED}(!) {exc}")
-        return
+def snap(account, query, tracked):
+    """Make a snap"""
+    acc = find_accounts(account)
+    history_dir = resolve_history_dir(acc[0]['permissionId'])
+    if not history_dir.is_dir(): raise ValueError(f"{Fore.RED}(!) There is no history: {history_dir}")
 
+    results = snap_results(query, tracked, history_dir=history_dir)
     tree = build_tree(results)
-    output = format_snapshot(tree, mode)
 
-    Path("RESPONSE.txt").write_text(output + "\n", encoding="utf-8")
-    print(output)
+    if (tracked): output = format_snapshot(tree, query, "recon-tracked")
+    else: output = format_snapshot(tree, query, "drive-modified")
 
-if __name__ == "__main__":
-    main()
+    # Path("RESPONSE.txt").write_text(output + "\n", encoding="utf-8")
+    page_output(output)

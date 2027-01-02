@@ -6,12 +6,13 @@ from googleapiclient.errors import HttpError
 from color import Fore, Style
 from config import FIRST_TIME, set_config, get_config, BOOL_VALUES, VERSION, STORAGE_PATH
 from typing import Any
-import json
 import sys
-import recon
-import argparse
 import os
 import shutil
+import argparse
+import json
+import recon
+import snap
 
 def first_time():
     print(f"{Fore.CYAN}(I) Welcome! It looks like this is your first time using the system. Link your account below to begin the recon process. ")
@@ -364,6 +365,15 @@ def cmd_conf_set(args):
     
     print(f"(I) {args.param} -> {args.value}")
 
+def cmd_snap(args):
+    if (args.time): 
+        query = f"{args.date}T{args.time}"
+    else:
+        query = args.date
+
+    try: snap.snap(args.account, query, args.tracked)
+    except Exception as exc: print(exc)
+
 def build_parser() -> argparse.ArgumentParser:
     # ARGPARSE
     parser = argparse.ArgumentParser(prog="recon")
@@ -372,9 +382,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     #* - recon scan ------------------------------------------------------------
     c_scan = sub.add_parser("scan", help="sync and download changes from Drive")
-    c_scan.add_argument("account", default="", nargs="?", metavar="<account_id>")
+    c_scan.add_argument("account", default="", nargs="?", metavar="account")
     c_scan.add_argument("-y", action="store_true", help="skip confirm to write a new version.")
     c_scan.set_defaults(func=cmd_scan)
+    #* -------------------------------------------------------------------------
+
+    #* - recon snap ------------------------------------------------------------
+    c_snap = sub.add_parser("snap", help="reconstruct your file tree at a specific datetime")
+    c_snap.add_argument("account", metavar="account", help="account to snap")
+    c_snap.add_argument("date", metavar="date", help="date to be reconstructed (YYYY-MM-DD)")
+    c_snap.add_argument("time", default="", nargs="?", metavar="time", help="extra, date and time to be reconstructed (HH:MM)")
+    c_snap.add_argument("-t", "--tracked", action="store_true", help="use Recon detection time (trackedAt) instead of Drive modification time (default)")
+    c_snap.set_defaults(func=cmd_snap)
     #* -------------------------------------------------------------------------
 
     #* - recon accounts --------------------------------------------------------
@@ -392,7 +411,7 @@ def build_parser() -> argparse.ArgumentParser:
 
         # recon accounts remove <account_id>
     acc_remove = c_acc_sub.add_parser("remove", help="remove an account", aliases=["delete", "del", "erase"])
-    acc_remove.add_argument("account", metavar="<account_id>", help="account id to remove")
+    acc_remove.add_argument("account", metavar="account", help="account id to remove")
     acc_remove.add_argument("-y", action="store_true", help="skip confirm")
     acc_remove.set_defaults(func=cmd_remove_account)
     #* -------------------------------------------------------------------------

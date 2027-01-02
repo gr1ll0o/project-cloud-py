@@ -6,13 +6,11 @@ import json
 import os
 import sys
 
-VERSION = "v0.4.4"
+VERSION = "v0.5"
 
 # project root folder
-if getattr(sys, "frozen", False):
-    BASE_DIR = Path(sys.executable).resolve().parent
-else:
-    BASE_DIR = Path(__file__).resolve().parent.parent
+if getattr(sys, "frozen", False): BASE_DIR = Path(sys.executable).resolve().parent
+else: BASE_DIR = Path(__file__).resolve().parent.parent
 
 # settings.json
 CONFIG_PATH = BASE_DIR / "settings.json"
