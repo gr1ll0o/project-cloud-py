@@ -131,7 +131,7 @@ def cmd_scan(args):
 
             if not history.is_file():
                 # DEBUG: to show mimeType, add -> {new['mimeType']}
-                print(f"{Fore.BLUE}(!) Tracking new file:{Fore.RESET} {new['name']} ({count}/{len(result["files"])})")
+                print(f"(!) ({count}/{len(result["files"])}) {Fore.BLUE}Tracking new file:{Fore.RESET} {new['name']}")
                 # print(version_dir / f"v0000{Path(new['name']).suffix}")
 
                 target_path = version_dir / f"v0000{Path(new['name']).suffix}"
@@ -153,10 +153,10 @@ def cmd_scan(args):
             if last.get("del", False): changes.append("restored");
 
             if not changes:
-                print(f"(I) ({new['name']}) Tracked & Up-to-date ({count}/{len(result["files"])})")
+                print(f"(I) ({count}/{len(result["files"])}) {Fore.GREEN}Tracked & Up-to-date{Fore.RESET}: {new['name']}")
                 continue
 
-            print(f"\n{Fore.YELLOW}(!) ({new['name']}) Changes detected: ({count}/{len(result["files"])})")
+            print(f"\n{Fore.YELLOW}(!) ({count}/{len(result["files"])}) ({new['name']}) Changes detected:")
             for change in changes: 
                 if (change == "restored"): restored += 1;
                 print(f"    - {change}")
@@ -286,7 +286,7 @@ def cmd_scan(args):
     final_msg = f" {', '.join(parts)}." if parts else " nothing changed.";
     
     print(f"\n------------ {Fore.BLUE}[{datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")}]{Fore.RESET} ------------------");
-    print(Fore.GREEN + f"(I) Succesfull Update:{Style.BRIGHT}{final_msg}");
+    print(f"{Fore.GREEN}(I) Succesfull Update:{Fore.RESET}{Style.BRIGHT}{final_msg}");
     print(f"--------------------------------------------------------");
 
     return 0

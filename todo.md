@@ -2,7 +2,6 @@
 
 ## Pendiente / Ideas
 
-- [ ] Preguntar al usuario si, al borrar una cuenta, borrar tambien su directorio en storage
 - [ ] Integrar ``filter`` como comando
 - [ ] Crear feature ``export``
 
@@ -16,3 +15,4 @@
 - [x] Integrar export segun settings (pdf/docx) (EN PROCESO)
 - [x] Arreglar contador de archivos pendientes en scaneo (visualizacion)
 - [X] Añadir confirmacion de nueva version en el scan (-y)
+- [X] Preguntar al usuario si, al borrar una cuenta, borrar tambien su directorio en storage
