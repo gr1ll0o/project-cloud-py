@@ -4,7 +4,7 @@ from drive import download_file, get_drive, get_authenticated_client
 from auth import get_accounts, remove_account
 from googleapiclient.errors import HttpError
 from color import Fore, Style
-from config import FIRST_TIME, set_config, get_config, BOOL_VALUES, VERSION
+from config import FIRST_TIME, set_config, get_config, BOOL_VALUES, VERSION, STORAGE_PATH
 from typing import Any
 import json
 import sys
@@ -131,7 +131,7 @@ def cmd_scan(args):
 
             if not history.is_file():
                 # DEBUG: to show mimeType, add -> {new['mimeType']}
-                print(f"{Fore.BLUE}(!) Tracking new file: {new['name']} ({count}/{len(result["files"])})")
+                print(f"{Fore.BLUE}(!) Tracking new file:{Fore.RESET} {new['name']} ({count}/{len(result["files"])})")
                 # print(version_dir / f"v0000{Path(new['name']).suffix}")
 
                 target_path = version_dir / f"v0000{Path(new['name']).suffix}"
@@ -230,7 +230,7 @@ def cmd_scan(args):
                 )
             except HttpError as exc:
                 if not is_not_found(exc): raise
-                print(f'{Fore.YELLOW}(!) ({exc.resp.status}) File not found: "{new["name"]}". Ignoring...')
+                print(f'{Fore.YELLOW}(!) ({exc.resp.status}) File not found: {Style.BRIGHT}"{new["name"]}"{Style.NORMAL}. Ignoring...')
                 not_found += 1;
                 if actual is None:
                     added -= 1;
@@ -324,14 +324,24 @@ def cmd_remove_account(args):
     if (not founded): raise SystemExit(f"{Fore.RED}(!) Account not found.")
 
     if (not args.y):
-        if (not confirm(f"{Fore.YELLOW} (?) Do you really want to delete {Style.BRIGHT}{args.account}{Style.NORMAL}?{Fore.RESET} (y/n): ")): 
+        if (not confirm(f"{Fore.YELLOW}(?) Do you really want to delete {Style.BRIGHT}{args.account}{Style.NORMAL} account?{Fore.RESET} (You can re-link anytime.) (y/n): ")): 
             return 0
 
     try: removed = remove_account(founded[0]['permissionId'])
     except Exception as exc: raise SystemError(exc)
 
     if (not removed): raise SystemExit(f"{Fore.RED}(!) Account not found in tokens.")
-    print("(!) Account deleted succesfull.")
+    print("(I) Account deleted succesfull.")
+
+    if (not confirm(f"{Fore.YELLOW}(?) Do you also want to delete {Style.BRIGHT}{args.account}'s storage{Style.NORMAL}? {Fore.RED}({Style.BRIGHT}Irreversible{Style.NORMAL} action.){Fore.RESET} (y/n): ")):
+        return 0
+
+    try:
+        shutil.rmtree(Path(f"{STORAGE_PATH}/{founded[0]['permissionId']}"))
+    except Exception as exc:
+        raise SystemExit(f"{Fore.RED}(!) An error occurred while attempting to delete the storage ({exc}){Fore.RESET}; however, the account was successfully deleted.")
+
+    print("(I) Account storage deleted succesfull.")
 
 def cmd_conf_get(args):
     try:

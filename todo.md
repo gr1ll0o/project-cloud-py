@@ -6,6 +6,8 @@
 - [ ] Integrar ``filter`` como comando
 - [ ] Crear feature ``export``
 
+- [ ] Añadir, luego de todo, comando ``update`` (analizar esto al elegir si se traduce a nativo o en python puro)
+
 ## Hecho
 
 - [X] Agregar parámetro de first time en config

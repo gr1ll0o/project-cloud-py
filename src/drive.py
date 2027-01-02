@@ -53,7 +53,7 @@ def download_file(drive, file_id: str, mime_type: str, path: Path, temp_dir, cou
 
     if path.is_dir(): raise ValueError(f"El destino es un directorio, no un archivo: {path}")
 
-    metadata = drive.files().get(fileId=file_id, fields="size").execute()
+    metadata = drive.files().get(fileId=file_id, fields="size, name").execute()
     expected_size = int(metadata["size"]) if "size" in metadata else None
     temp_path = Path(temp_dir) / f"{file_id}_{path.name}"
     temp_path.parent.mkdir(parents=True, exist_ok=True)
@@ -64,7 +64,7 @@ def download_file(drive, file_id: str, mime_type: str, path: Path, temp_dir, cou
             done = False
             while not done:
                 status, done = downloader.next_chunk()
-                print(f"(I) ({status.resumable_progress}/{status.total_size}) Downloading {path.name}: {int(status.progress() * 100)}% ({count}/{total})")
+                print(f"(I) ({status.resumable_progress}/{status.total_size}) Downloading {metadata["name"]}: {int(status.progress() * 100)}% ({count}/{total})")
 
             fh.flush()
             os.fsync(fh.fileno())
